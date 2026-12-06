@@ -71,6 +71,29 @@ export function WritingInstructionsCard({ onOpenTraining }: { onOpenTraining?: (
     }
   }
 
+  const clear = async () => {
+    if (
+      !window.confirm(
+        "Stop using these instructions for new CVs? They stay in version history on the Train my CV Writer page, where you can restore or delete them.",
+      )
+    )
+      return
+    setSaving(true)
+    setStatus(null)
+    try {
+      await trainingApi.clearCore()
+      await load()
+      setStatus("Cleared — new CVs no longer use these instructions")
+    } catch (e) {
+      setError({
+        message: e instanceof Error ? e.message : "Could not clear.",
+        setup: e instanceof TrainingApiError && e.code === "table_missing",
+      })
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <section
       className="career-profile-page__card tcw-instructions-card"
@@ -154,6 +177,16 @@ export function WritingInstructionsCard({ onOpenTraining }: { onOpenTraining?: (
               }}
             >
               Discard
+            </button>
+          ) : null}
+          {active && !dirty ? (
+            <button
+              type="button"
+              className="tcw-btn tcw-btn--danger"
+              onClick={() => void clear()}
+              disabled={saving}
+            >
+              Clear instructions
             </button>
           ) : null}
           <button

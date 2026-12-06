@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import {
   activateCoreInstructions,
+  clearCoreInstructions,
   deleteTraining,
   getTrainingContext,
   insertTraining,
@@ -34,6 +35,7 @@ type PostBody =
   | { action: "create"; entries: TrainingEntryInput[] }
   | { action: "saveCore"; content: string; source?: string }
   | { action: "activateCore"; id: string }
+  | { action: "clearCore" }
 
 export async function POST(request: Request) {
   const ctx = await getTrainingContext()
@@ -59,6 +61,12 @@ export async function POST(request: Request) {
     const result = await activateCoreInstructions(ctx.ctx, body.id)
     if (!result.ok) return errorResponse(result.error)
     return NextResponse.json({ entry: result.entry })
+  }
+
+  if (body.action === "clearCore") {
+    const result = await clearCoreInstructions(ctx.ctx)
+    if (!result.ok) return errorResponse(result.error)
+    return NextResponse.json({ ok: true })
   }
 
   if (body.action === "create") {

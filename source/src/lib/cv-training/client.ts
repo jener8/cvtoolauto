@@ -49,6 +49,11 @@ export const trainingApi = {
       method: "POST",
       body: JSON.stringify({ action: "activateCore", id }),
     }).then((r) => r.entry),
+  clearCore: () =>
+    call<{ ok: true }>("/api/cv-training", {
+      method: "POST",
+      body: JSON.stringify({ action: "clearCore" }),
+    }),
   update: (id: string, patch: TrainingEntryInput) =>
     call<{ entry: TrainingEntry }>("/api/cv-training", {
       method: "PATCH",

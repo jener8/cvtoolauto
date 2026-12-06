@@ -189,6 +189,41 @@ export function TrainCvWriterPage({
     }
   }
 
+  const clearCore = async () => {
+    if (
+      !window.confirm(
+        "Stop using these instructions for new CVs? They stay in version history, where you can restore or delete them.",
+      )
+    )
+      return
+    try {
+      await trainingApi.clearCore()
+      await load()
+      setShowVersions(true)
+      showToast("Instructions cleared — new CVs no longer use them")
+    } catch (e) {
+      reportError(e)
+    }
+  }
+
+  const deleteCoreVersion = async (version: TrainingEntry) => {
+    if (
+      !window.confirm(
+        `Permanently delete version v${version.details.version ?? "?"}? This cannot be undone.${
+          version.status === "active" ? " It is the active version, so new CVs will stop using it." : ""
+        }`,
+      )
+    )
+      return
+    try {
+      await trainingApi.remove(version.id)
+      await load()
+      showToast(`Version v${version.details.version ?? "?"} deleted`)
+    } catch (e) {
+      reportError(e)
+    }
+  }
+
   // ── Entries ──────────────────────────────────────────────────────────
   const openNew = (category: string, details: EntryDraft["details"] = {}, title = "Add training") => {
     setEditTitle(title)
@@ -537,6 +572,11 @@ export function TrainCvWriterPage({
                   Version history ({coreVersions.length})
                 </button>
                 <div className="tcw-row">
+                  {activeCore && !coreDirty ? (
+                    <button type="button" className="tcw-btn tcw-btn--danger" onClick={() => void clearCore()}>
+                      Clear instructions
+                    </button>
+                  ) : null}
                   {coreDirty ? (
                     <button
                       type="button"
@@ -568,17 +608,26 @@ export function TrainCvWriterPage({
                         {v.content.trim().slice(0, 90)}
                         {v.content.length > 90 ? "…" : ""}
                       </span>
-                      {v.status === "active" ? (
-                        <span className="tcw-chip tcw-chip--fact">Active</span>
-                      ) : (
+                      <span className="tcw-row">
+                        {v.status === "active" ? (
+                          <span className="tcw-chip tcw-chip--fact">Active</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="tcw-btn tcw-btn--small"
+                            onClick={() => void restoreCore(v.id)}
+                          >
+                            Restore
+                          </button>
+                        )}
                         <button
                           type="button"
-                          className="tcw-btn tcw-btn--small"
-                          onClick={() => void restoreCore(v.id)}
+                          className="tcw-btn tcw-btn--small tcw-btn--danger"
+                          onClick={() => void deleteCoreVersion(v)}
                         >
-                          Restore
+                          Delete
                         </button>
-                      )}
+                      </span>
                     </li>
                   ))}
                 </ul>

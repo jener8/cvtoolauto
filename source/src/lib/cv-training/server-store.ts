@@ -254,6 +254,20 @@ export async function activateCoreInstructions(
   return updateTraining(ctx, id, { status: "active" })
 }
 
+/** Stop using saved core instructions. Versions stay in history (inactive) unless deleted. */
+export async function clearCoreInstructions(
+  ctx: TrainingStoreContext,
+): Promise<{ ok: true } | { ok: false; error: TrainingStoreError }> {
+  const { error } = await ctx.client
+    .from(TABLE)
+    .update({ status: "inactive", updated_at: new Date().toISOString() })
+    .eq("owner_username", ctx.username)
+    .eq("kind", "core_instructions")
+    .eq("status", "active")
+  if (error) return { ok: false, error: classifyDbError(error) }
+  return { ok: true }
+}
+
 /** Active training for prompt building. Returns [] (never throws) when unavailable. */
 export async function loadActiveTrainingForCurrentUser(): Promise<TrainingEntry[]> {
   try {
