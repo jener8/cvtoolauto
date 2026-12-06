@@ -10,6 +10,7 @@ import {
   type CareerEvolutionConfig,
   type CareerEvolutionConnection,
   type CareerEvolutionMilestone,
+  type CareerEvolutionTargetNode,
   type CareerEvolutionTrack,
 } from "@/lib/career-evolution/types"
 import { repairCareerEvolutionStoredDates } from "@/lib/career-evolution/date-format"
@@ -39,6 +40,42 @@ function asString(value: unknown): string {
   return typeof value === "string" ? value : ""
 }
 
+function normalizeAlignmentAuto(raw: unknown): CareerEvolutionConfig["alignmentAuto"] {
+  if (!raw || typeof raw !== "object") return undefined
+  const a = raw as Record<string, unknown>
+  const status = asString(a.status)
+  if (status !== "running" && status !== "done" && status !== "empty" && status !== "failed") return undefined
+  return {
+    vacancyKey: asString(a.vacancyKey),
+    status,
+    message: asString(a.message).trim() || undefined,
+    generatedText: typeof a.generatedText === "string" ? a.generatedText : undefined,
+    source: a.source === "ai" || a.source === "rules" ? a.source : undefined,
+    at: typeof a.at === "number" ? a.at : undefined,
+  }
+}
+
+function normalizeTargetNode(raw: unknown): CareerEvolutionTargetNode | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const t = raw as Record<string, unknown>
+  const title = asString(t.title).trim()
+  if (!title) return undefined
+  const opt = (v: unknown) => asString(v).trim() || undefined
+  return {
+    title,
+    employer: opt(t.employer),
+    contribution: opt(t.contribution),
+    connectionLabel: opt(t.connectionLabel),
+    fromMilestoneId: opt(t.fromMilestoneId),
+    vacancyKey: asString(t.vacancyKey),
+    origin: t.origin === "user" ? "user" : "auto",
+    enriched: t.enriched === true,
+    notedMilestoneIds: Array.isArray(t.notedMilestoneIds)
+      ? t.notedMilestoneIds.filter((x): x is string => typeof x === "string").slice(0, 10)
+      : undefined,
+  }
+}
+
 function normalizeMilestone(raw: unknown): CareerEvolutionMilestone | null {
   if (!raw || typeof raw !== "object") return null
   const o = raw as Record<string, unknown>
@@ -66,6 +103,9 @@ function normalizeMilestone(raw: unknown): CareerEvolutionMilestone | null {
     relevanceNote: asString(o.relevanceNote).trim() || undefined,
     jobRequirementAddressed: asString(o.jobRequirementAddressed).trim() || undefined,
     evidenceRef: asString(o.evidenceRef).trim() || undefined,
+    evidenceNote: asString(o.evidenceNote).trim() || undefined,
+    evidenceNoteOrigin:
+      o.evidenceNoteOrigin === "user" ? "user" : o.evidenceNoteOrigin === "auto" ? "auto" : undefined,
     evidenceFit:
       fit === "direct" || fit === "transferable" || fit === "partial" ? fit : undefined,
     milestoneKind: kind === "formal-role" || kind === "career-stage" ? kind : undefined,
@@ -225,9 +265,13 @@ export function normalizeCareerEvolutionConfig(
       : [],
     alignmentSourceText:
       typeof o.alignmentSourceText === "string" ? o.alignmentSourceText : undefined,
+    alignmentAuto: normalizeAlignmentAuto(o.alignmentAuto),
+    alignmentUserCleared: o.alignmentUserCleared === true ? true : undefined,
     graphTitle: asString(o.graphTitle).trim() || undefined,
     sourceText: typeof o.sourceText === "string" ? o.sourceText : undefined,
     generatedForRole: asString(o.generatedForRole).trim() || undefined,
+    target: normalizeTargetNode(o.target),
+    showTarget: o.showTarget === false ? false : undefined,
     generatedAt: typeof o.generatedAt === "number" ? o.generatedAt : undefined,
     omitReason: asString(o.omitReason).trim() || undefined,
     origin:

@@ -51,6 +51,7 @@ import {
   splitEmploymentDateRange,
 } from "@/lib/employment-duration"
 import type { EvidenceAssessmentRow } from "@/lib/evidence-assessment/types"
+import { buildTargetNode, targetNodeKicker } from "@/lib/career-evolution/target-node"
 
 export type CareerEvolutionSuggestInput = {
   resumeText: string
@@ -596,6 +597,17 @@ export function buildCareerEvolutionSuggestion(
     void problem
   }
 
+  // Undated destination node for the vacancy this CV targets (omitted without a vacancy).
+  suggested.target = buildTargetNode(
+    suggested,
+    {
+      jobDescription: jd,
+      targetRole: input.targetRole,
+      targetCompany: input.targetCompany,
+    },
+    language,
+  )
+
   const withText: CareerEvolutionConfig = {
     ...suggested,
     sourceText: serializeCareerEvolutionText(suggested),
@@ -635,6 +647,11 @@ export function mergeCareerEvolutionOnRegenerate(
       }
     }
     return { ...next, pendingSuggestion: undefined }
+  }
+
+  // A hand-edited target node survives regeneration.
+  if (previous.target?.origin === "user") {
+    next = { ...next, target: previous.target }
   }
 
   if (previous.userDisabled === true) {
@@ -703,6 +720,7 @@ export function acceptPendingCareerEvolution(
   return {
     ...pending,
     milestones,
+    target: current.target?.origin === "user" ? current.target : pending.target,
     convergenceTarget: keepOutcome
       ? current.convergenceTarget
       : pending.convergenceTarget,
@@ -772,6 +790,13 @@ export function careerEvolutionTextAlternative(
           : `  Requirement: ${m.jobRequirementAddressed}`,
       )
     }
+  }
+  const target = config.showTarget === false ? undefined : config.target
+  if (target?.title) {
+    const employer = target.employer ? ` — ${target.employer}` : ""
+    lines.push(`- ${targetNodeKicker(language)}: ${target.title}${employer}`)
+    if (target.connectionLabel) lines.push(`  ${target.connectionLabel}`)
+    if (target.contribution) lines.push(`  ${target.contribution}`)
   }
   const approvedLinks = config.connections.filter((c) => c.approved)
   if (approvedLinks.length) {

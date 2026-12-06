@@ -24,7 +24,12 @@ import {
   hasParallelTrackContent,
   hasUserProtectedCareerEvolutionEdits,
   mergeCareerEvolutionOnRegenerate,
+  mergeMilestoneDisplayLabels,
+  collectCvEvidenceLines,
+  isAlignmentContentEmpty,
+  vacancyKeyFor,
   newCareerEvolutionId,
+  stabilizeParsedMilestoneIds,
   normalizeCareerEvolutionConfig,
   parseCareerEvolutionAlignmentText,
   parseCareerEvolutionText,
@@ -43,40 +48,6 @@ import {
   type DisplayLabelProposal,
 } from "@/lib/career-evolution"
 
-/** Keep short display labels (and their origin) when graph text is re-parsed. */
-function mergeMilestoneDisplayLabels(
-  parsed: CareerEvolutionMilestone[],
-  previous: CareerEvolutionMilestone[],
-): CareerEvolutionMilestone[] {
-  if (!previous.length) return parsed
-  return parsed.map((m) => {
-    const prev =
-      previous.find((p) => p.id === m.id) ||
-      previous.find(
-        (p) =>
-          p.label === m.label &&
-          (p.start || "") === (m.start || "") &&
-          (p.end || "") === (m.end || ""),
-      )
-    if (!prev) return m
-    // Preserve user edits including intentional empties; never rewrite Graph-text label.
-    if (prev.displayLabelOrigin === "user") {
-      return {
-        ...m,
-        displayLabel: prev.displayLabel?.trim() || undefined,
-        displayLabelOrigin: "user",
-      }
-    }
-    if (prev.displayLabel?.trim()) {
-      return {
-        ...m,
-        displayLabel: prev.displayLabel.trim(),
-        displayLabelOrigin: prev.displayLabelOrigin || "user",
-      }
-    }
-    return m
-  })
-}
 import {
   isParallelExperienceWorkType,
   listExperienceRolesForEditor,
@@ -87,6 +58,10 @@ import {
   FormatterToggleRow,
 } from "@/components/formatter-popover-shell"
 import { toast } from "@/components/ui/use-toast"
+import {
+  alignmentNeedsMessage,
+  generateAlignmentPairsForCv,
+} from "@/components/career-evolution-alignment-generate"
 import type { FormatterContactInfo } from "@/components/resume-formatter-sidebar"
 
 type CareerEvolutionPanelProps = {
@@ -504,9 +479,14 @@ export function CareerEvolutionPanel({
     setAlignmentEditorText(text)
     setStatus(null)
     const parsed = parseCareerEvolutionAlignmentText(text, config.alignments)
+    // Clearing the field by hand is intentional — auto-fill must not refill it.
+    const userCleared = isAlignmentContentEmpty({ alignmentSourceText: text, alignments: [] })
+      ? true
+      : undefined
     if (parsed.errors.length === 0) {
       persist({
         ...config,
+        alignmentUserCleared: userCleared,
         sourceText: editorText || config.sourceText,
         alignmentSourceText: text,
         alignments: parsed.alignments,
@@ -533,6 +513,7 @@ export function CareerEvolutionPanel({
       // Keep typed text even when invalid — do not wipe structured pairs until valid.
       persist({
         ...config,
+        alignmentUserCleared: userCleared,
         sourceText: editorText || config.sourceText,
         alignmentSourceText: text,
         origin: text.trim() ? "user" : config.origin,
@@ -843,48 +824,47 @@ export function CareerEvolutionPanel({
   }
 
   /** Generate / refresh evidence→requirement pairs without overwriting graph text. */
-  const runGenerateAlignments = () => {
+  const runGenerateAlignments = async () => {
     setStatus(null)
-    const jd = jobDescription?.trim() || ""
-    if (!resumeText.trim()) {
-      const message = "Add CV experience before generating evidence mappings."
-      setStatus({ tone: "error", message })
-      toast({ title: "Cannot generate", description: message, variant: "destructive" })
-      return
-    }
-    if (!jd && !targetRole?.trim()) {
-      const message = "Add a job description or target role to map evidence to requirements."
-      setStatus({ tone: "error", message })
-      toast({ title: "Missing job context", description: message, variant: "destructive" })
-      return
-    }
+    const vacancyKey = vacancyKeyFor({
+      jobDescription,
+      targetRole: contactInfo.targetRole,
+      targetCompany: contactInfo.targetCompany,
+    })
     setGenerating(true)
     try {
-      const suggestion = buildCareerEvolutionSuggestion({
+      const result = await generateAlignmentPairsForCv({
         resumeText,
+        jobDescription,
         targetRole,
         targetCompany,
-        jobDescription: jd,
         careerPositioning,
         language,
       })
-      const nextAlignments = suggestion.config.alignments || []
-      if (nextAlignments.length === 0) {
-        const message =
-          "No verified evidence-to-requirement pairs could be built from this CV and job description."
-        setStatus({ tone: "warn", message })
-        toast({ title: "No mappings found", description: message })
+      if (!result.ok) {
+        const tone = result.reason === "failed" ? "error" : "warn"
+        setStatus({ tone, message: result.message })
+        toast({
+          title: language === "de" ? "Keine Paare erzeugt" : "No mappings created",
+          description: result.message,
+          variant: result.reason === "failed" ? "destructive" : undefined,
+        })
         return
       }
-      const alignmentText =
-        suggestion.config.alignmentSourceText?.trim() ||
-        serializeCareerEvolutionAlignmentText(nextAlignments)
       // Preserve TRACK graph text / milestones / Skills Convergence — only attach ALIGNMENT
       persist({
         ...config,
         layout: "alignment",
-        alignments: nextAlignments,
-        alignmentSourceText: alignmentText,
+        alignments: result.alignments,
+        alignmentSourceText: result.text,
+        alignmentAuto: {
+          vacancyKey,
+          status: "done",
+          generatedText: result.text,
+          source: result.source,
+          at: Date.now(),
+        },
+        alignmentUserCleared: undefined,
         capabilities: config.capabilities,
         convergenceTarget: config.convergenceTarget,
         sourceText: editorText || config.sourceText,
@@ -895,10 +875,15 @@ export function CareerEvolutionPanel({
         generatedForRole: targetRole || config.generatedForRole,
         omitReason: undefined,
       })
-      setAlignmentEditorText(alignmentText)
-      const message = `Added ${nextAlignments.length} evidence-to-requirement pair${nextAlignments.length === 1 ? "" : "s"}. Timeline graph text unchanged.`
+      alignmentDirtyRef.current = false
+      setAlignmentEditorText(result.text)
+      const n = result.alignments.length
+      const message =
+        language === "de"
+          ? `${n} Evidenz→Anforderungs-Paar${n === 1 ? "" : "e"} gespeichert. Zeitverlauf unverändert.`
+          : `Saved ${n} evidence-to-requirement pair${n === 1 ? "" : "s"}. Timeline graph text unchanged.`
       setStatus({ tone: "success", message })
-      toast({ title: "Evidence mappings ready", description: message })
+      toast({ title: language === "de" ? "Paare gespeichert" : "Evidence mappings ready", description: message })
     } catch (err) {
       console.error("[career-evolution] alignment generate failed", err)
       const message = err instanceof Error ? err.message : "Generation failed unexpectedly."
@@ -908,6 +893,7 @@ export function CareerEvolutionPanel({
       setGenerating(false)
     }
   }
+
 
   const handleEditorChange = (text: string) => {
     editorDirtyRef.current = true
@@ -954,12 +940,14 @@ export function CareerEvolutionPanel({
       pendingSuggestion: narrativeEmpty ? undefined : config.pendingSuggestion,
     }
     if (parsed.errors.length === 0) {
+      // Keep station ids stable while typing (notes, target anchor, saved state).
+      const stable = stabilizeParsedMilestoneIds(parsed.config, config.milestones)
       const mergedMilestones = mergeMilestoneDisplayLabels(
-        parsed.config.milestones,
+        stable.milestones,
         config.milestones,
       )
       const safeConnections = filterValidConnections(
-        parsed.config.connections,
+        stable.connections,
         mergedMilestones,
       )
       lastValidStructuredRef.current = {
@@ -1305,6 +1293,15 @@ export function CareerEvolutionPanel({
               ? "Eigenes Dataset — unabhängig vom TRACK-Zeitverlauf. Format: ALIGNMENT + „- Evidenz | Anforderung“."
               : "Dedicated dataset — independent of TRACK timeline text. Format: ALIGNMENT + “- evidence | requirement”."}
           </p>
+          <AlignmentAutoStatus
+            config={config}
+            language={language}
+            hasVacancy={Boolean(jobDescription?.trim())}
+            hasEvidence={collectCvEvidenceLines(resumeText).length > 0}
+            editorEmpty={isAlignmentContentEmpty({ alignmentSourceText: alignmentEditorText, alignments: [] })}
+            generating={generating}
+            onRetry={() => void runGenerateAlignments()}
+          />
           <textarea
             value={alignmentEditorText}
             onChange={(e) => handleAlignmentEditorChange(e.target.value)}
@@ -1355,7 +1352,7 @@ export function CareerEvolutionPanel({
               <button
                 type="button"
                 className="formatter-popover-btn formatter-popover-btn--full"
-                onClick={runGenerateAlignments}
+                onClick={() => void runGenerateAlignments()}
                 disabled={generating}
               >
                 {generating ? (
@@ -1389,6 +1386,16 @@ export function CareerEvolutionPanel({
       ) : (
         <>
           <FormatterPopoverSection label="Graph text">
+            {showConvergenceEditor ? (
+              <p
+                className="formatter-career-evolution__messages formatter-career-evolution__messages--warn"
+                role="note"
+              >
+                {language === "de"
+                  ? "Das Layout „Skills Convergence“ zeigt die Kästen unter „Converging Capabilities“ — bearbeiten Sie diese, um den Graphen zu ändern. Dieser Text gilt für die Zeitverlauf-Layouts (Progression, Parallel, Branching)."
+                  : "Skills Convergence draws the Converging Capabilities boxes below — edit those to change this graph. This text drives the timeline layouts (Progression, Parallel, Branching)."}
+              </p>
+            ) : null}
             <p className="formatter-popover-hint">
               Separate from the main CV Markdown. Use TRACK and CONNECTION lines — no SVG or HTML.
             </p>
@@ -1917,5 +1924,76 @@ export function CareerEvolutionPanel({
       </FormatterPopoverSection>
     </div>
     </CareerEvolutionErrorBoundary>
+  )
+}
+
+/** Evidence-to-Role auto-fill status: what is needed, progress, result, retry. */
+function AlignmentAutoStatus({
+  config,
+  language,
+  hasVacancy,
+  hasEvidence,
+  editorEmpty,
+  generating,
+  onRetry,
+}: {
+  config: CareerEvolutionConfig
+  language: "en" | "de"
+  hasVacancy: boolean
+  hasEvidence: boolean
+  editorEmpty: boolean
+  generating: boolean
+  onRetry: () => void
+}) {
+  const auto = config.alignmentAuto
+  const de = language === "de"
+  let tone: "info" | "success" | "warn" | "error" = "info"
+  let message = ""
+  let retry = false
+  if (generating || auto?.status === "running") {
+    message = de ? "Erzeuge Evidenz→Anforderungs-Paare aus Stellenanzeige und belegten Erfolgen…" : "Generating evidence-to-requirement pairs from the vacancy and verified achievements…"
+  } else if (editorEmpty && config.alignmentUserCleared) {
+    message = de ? "Feld bewusst geleert — es wird nicht automatisch neu befüllt." : "Cleared on purpose — it will not be filled automatically."
+  } else if (editorEmpty && !hasVacancy) {
+    tone = "warn"
+    message = alignmentNeedsMessage("no_vacancy", language)
+  } else if (editorEmpty && !hasEvidence) {
+    tone = "warn"
+    message = alignmentNeedsMessage("no_evidence", language)
+  } else if (editorEmpty && (auto?.status === "failed" || auto?.status === "empty")) {
+    tone = auto.status === "failed" ? "error" : "warn"
+    message = auto.message || (de ? "Keine gültigen Paare erzeugt." : "No valid pairs were generated.")
+    retry = true
+  } else if (
+    !editorEmpty &&
+    auto?.status === "done" &&
+    (config.alignmentSourceText || "").trim() === (auto.generatedText || "").trim() &&
+    (config.alignments?.length || 0) > 0
+  ) {
+    tone = "success"
+    const n = config.alignments!.length
+    message = de
+      ? `${n} Paar${n === 1 ? "" : "e"} automatisch aus der verknüpften Stellenanzeige erzeugt und gespeichert.`
+      : `${n} pair${n === 1 ? "" : "s"} generated automatically from the linked vacancy and saved.`
+  }
+  if (!message) return null
+  return (
+    <div
+      className={`formatter-career-evolution__messages formatter-career-evolution__messages--${tone === "success" ? "info" : tone}`}
+      role={tone === "error" ? "alert" : "status"}
+    >
+      <p style={{ margin: 0 }}>{message}</p>
+      {retry ? (
+        <button
+          type="button"
+          className="formatter-popover-btn formatter-popover-btn--full"
+          onClick={onRetry}
+          disabled={generating}
+          style={{ marginTop: 6 }}
+        >
+          {de ? "Erneut versuchen" : "Try again"}
+        </button>
+      ) : null}
+    </div>
   )
 }

@@ -26,8 +26,10 @@ import {
   type CareerEvolutionConnection,
   type CareerEvolutionLayout,
   type CareerEvolutionMilestone,
+  type CareerEvolutionTargetNode,
   type CareerEvolutionTrack,
 } from "@/lib/career-evolution/types"
+import { targetNodeForRender, targetNodeKicker } from "@/lib/career-evolution/target-node"
 import { escapeHtmlText } from "@/lib/resume-inline-links"
 
 export const CAREER_EVOLUTION_MAX_HEIGHT_PX = 170
@@ -35,6 +37,9 @@ export const CAREER_EVOLUTION_STANDARD_MAX_HEIGHT_PX = 196
 export const CAREER_EVOLUTION_COMPACT_TWO_TRACK_HEIGHT_PX = 152
 export const CAREER_EVOLUTION_STANDARD_TWO_TRACK_HEIGHT_PX = 184
 export const CAREER_EVOLUTION_MAX_PARALLEL_TRACKS = 2
+/** Extra height allowed when the graph ends in a target (advertised role) node. */
+const TARGET_EXTRA_HEIGHT_PX = 72
+const TARGET_EXTRA_HEIGHT_MM = 19
 
 /**
  * Typography + spacing for Compact vs Standard.
@@ -514,12 +519,16 @@ function wrapSvg(
   dens?: CareerEvolutionDensityMetrics,
 ): string {
   const metrics = dens || careerEvolutionDensityMetrics("compact")
-  const h = Math.min(Math.ceil(height), metrics.maxHeightPx)
+  // A target node (full advertised title + contribution) needs extra room — never clip it.
+  const hasTarget = body.includes('data-ce-target="1"')
+  const capPx = hasTarget ? metrics.maxHeightPx + TARGET_EXTRA_HEIGHT_PX : metrics.maxHeightPx
+  const capMm = hasTarget ? metrics.maxHeightMm + TARGET_EXTRA_HEIGHT_MM : metrics.maxHeightMm
+  const h = Math.min(Math.ceil(height), capPx)
   const layoutAttr = layout ? ` data-ce-layout="${escapeHtmlText(layout)}"` : ""
   const densityAttr = ` data-ce-density="${metrics.density}"`
   // aspect-ratio on the figure keeps print engines from collapsing
   // width:100% + height:auto SVGs to 0 height (Chromium Print → PDF).
-  return `<figure class="career-evolution-figure" data-ats-exclude="career-evolution" data-ce-layout-root="1"${layoutAttr}${densityAttr} style="margin:2px 0 6px;max-width:100%;max-height:${metrics.maxHeightMm}mm;aspect-ratio:${width} / ${h};overflow:visible;">
+  return `<figure class="career-evolution-figure" data-ats-exclude="career-evolution" data-ce-layout-root="1"${layoutAttr}${densityAttr} style="margin:2px 0 6px;max-width:100%;max-height:${capMm}mm;aspect-ratio:${width} / ${h};overflow:visible;">
   <svg role="img" aria-hidden="true" focusable="false" viewBox="0 0 ${width} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:100%;max-width:100%;overflow:visible;" data-ce-density="${metrics.density}">
     ${body}
   </svg>
@@ -727,6 +736,230 @@ type RenderCtx = {
   dens: CareerEvolutionDensityMetrics
 }
 
+// ─── Target node (advertised role at the end of the timeline) ──────────────
+
+type TargetCardPlan = {
+  target: CareerEvolutionTargetNode
+  width: number
+  height: number
+  titleLines: string[]
+  titleSize: number
+  metaLine: string
+  metaSize: number
+  contributionLines: string[]
+  contributionSize: number
+  lineHeight: number
+}
+
+/** Wrap without ever dropping words (target-node text must be complete in preview and PDF). */
+function wrapAllLines(text: string, maxChars: number): string[] {
+  return wrapLabelLines(text, maxChars, 12, { allowEllipsis: false })
+}
+
+const VOWELS = /[aeiouäöüy]/i
+const DIPHTHONGS = new Set(["ei", "ie", "au", "eu", "äu", "ai", "ee", "oo", "aa"])
+
+/** Split a long word into balanced parts (each ≤ maxLen), preferring compound joints. */
+function hyphenateWord(word: string, maxLen: number): string[] {
+  if (word.length <= maxLen) return [word]
+  const parts = Math.ceil(word.length / maxLen)
+  const target = Math.ceil(word.length / parts)
+  let best = -1
+  let bestScore = Number.POSITIVE_INFINITY
+  for (let i = 3; i <= word.length - 3; i++) {
+    if (i > maxLen) continue // the rest is split recursively
+    const a = word[i - 1]!
+    const b = word[i]!
+    const vowelA = VOWELS.test(a)
+    const vowelB = VOWELS.test(b)
+    // Natural joints matter more than balance.
+    let score = Math.abs(i - target) * 0.5
+    const head = word.slice(0, i).toLowerCase()
+    if (/(ungs|heits|keits|tions|täts|ions|schafts|ings)$/.test(head)) score -= 6 // Entwicklungs|prozesse
+    else if (vowelA && vowelB && !DIPHTHONGS.has(`${a}${b}`.toLowerCase())) score -= 3 // Recherche|oberfläche
+    else if (a.toLowerCase() === "s" && !vowelB) score -= 3 // linking s (Bibliotheks|fachleute)
+    else if (/(produkt|projekt|daten|nutzer|kunden|service|system|prozess|design|barriere)$/.test(head)) score -= 4
+    else if (vowelA && !vowelB) score -= 1
+    else score += 2
+    if (score < bestScore) {
+      bestScore = score
+      best = i
+    }
+  }
+  if (best < 0) best = Math.min(maxLen, word.length - 3)
+  return [`${word.slice(0, best)}-`, ...hyphenateWord(word.slice(best), maxLen)]
+}
+
+/**
+ * Fit an evidence note into a narrow card: shrink the type a little, then hyphenate
+ * words that are still wider than the card. Never drops or truncates words.
+ */
+function fitEvidenceNote(
+  text: string,
+  innerWidth: number,
+  baseSize: number,
+  forcedSize?: number,
+): { lines: string[]; size: number; lineH: number } {
+  const words = safeText(text).split(" ").filter(Boolean)
+  const sizes = forcedSize != null ? [forcedSize] : [baseSize, baseSize - 0.5, baseSize - 1]
+  for (const size of sizes) {
+    const chars = estimateCharsForWidth(innerWidth, size, 0.6)
+    if (words.every((w) => w.length <= chars)) {
+      return { lines: wrapAllLines(text, chars), size, lineH: size * 1.25 }
+    }
+  }
+  const size = forcedSize ?? baseSize - 1
+  const chars = estimateCharsForWidth(innerWidth, size, 0.6)
+  const pieces: string[] = []
+  for (const w of words) {
+    if (w.length <= chars) {
+      pieces.push(w)
+      continue
+    }
+    // Hyphenate overly long words (German compounds) at a natural point near the middle.
+    pieces.push(...hyphenateWord(w, chars - 1))
+  }
+  return { lines: wrapAllLines(pieces.join(" "), chars), size, lineH: size * 1.25 }
+}
+
+/** Width share of the timeline row reserved for the target card. */
+function targetCardWidth(usable: number): number {
+  return Math.round(Math.min(Math.max(usable * 0.4, 150), usable * 0.5))
+}
+
+/** Lay out the target card: full title (never truncated), employer + kicker, contribution. */
+function planTargetCard(
+  target: CareerEvolutionTargetNode,
+  width: number,
+  dens: CareerEvolutionDensityMetrics,
+  language: "en" | "de",
+): TargetCardPlan {
+  const innerW = Math.max(40, width - dens.padX * 2)
+  const titleSize = dens.titleSize
+  // Bold glyphs run wider — use a conservative width factor so titles never overflow.
+  const titleLines = wrapAllLines(target.title, estimateCharsForWidth(innerW, titleSize, 0.64))
+  const metaSize = Math.max(7.5, dens.secondarySize - 0.5)
+  const kicker = targetNodeKicker(language)
+  const metaLine = target.employer ? `${target.employer} · ${kicker}` : kicker
+  const contributionSize = Math.max(7.5, dens.secondarySize - 0.5)
+  const contributionLines = target.contribution
+    ? wrapAllLines(target.contribution, estimateCharsForWidth(innerW, contributionSize, 0.6))
+    : []
+  // Keep "employer · Next step" on one line when it fits; otherwise the kicker gets its own
+  // line so it never splits mid-phrase.
+  const metaChars = estimateCharsForWidth(innerW, metaSize, 0.6)
+  const metaLines =
+    metaLine.length <= metaChars || !target.employer
+      ? [metaLine]
+      : [
+          ...wrapAllLines(target.employer, metaChars),
+          kicker,
+        ]
+  const lineHeight = dens.titleLineHeight
+  const height =
+    dens.padY * 2 +
+    titleLines.length * titleSize * lineHeight +
+    3 +
+    metaLines.length * metaSize * lineHeight +
+    (contributionLines.length ? 3 + contributionLines.length * contributionSize * 1.28 : 0)
+  return {
+    target,
+    width,
+    height: Math.ceil(height),
+    titleLines,
+    titleSize,
+    metaLine: metaLines.join("\n"),
+    metaSize,
+    contributionLines,
+    contributionSize,
+    lineHeight,
+  }
+}
+
+function renderTargetCard(
+  plan: TargetCardPlan,
+  x: number,
+  y: number,
+  height: number,
+  ctx: RenderCtx,
+): string {
+  const dens = ctx.dens
+  const accent = escapeHtmlText(ctx.accent)
+  const textX = x + dens.padX
+  const parts: string[] = []
+  const tip = [plan.target.title, plan.target.employer, plan.target.contribution].filter(Boolean).join(" · ")
+  parts.push(`<g data-ce-target="1" data-ce-card="1">`)
+  parts.push(`<title>${escapeHtmlText(tip)}</title>`)
+  parts.push(
+    `<rect x="${x.toFixed(2)}" y="${y}" width="${plan.width.toFixed(2)}" height="${height}" rx="${dens.rx}" fill="${accent}" stroke="${accent}" stroke-width="0.75"/>`,
+  )
+  let cursorY = y + dens.padY
+  plan.titleLines.forEach((line, i) => {
+    cursorY += i === 0 ? plan.titleSize : plan.titleSize * plan.lineHeight
+    parts.push(
+      `<text x="${textX.toFixed(2)}" y="${cursorY.toFixed(2)}" font-size="${plan.titleSize}" font-weight="650" font-family="${CE_SVG_FONT}" fill="#ffffff" xml:space="preserve">${escapeHtmlText(line)}</text>`,
+    )
+  })
+  cursorY += 3
+  plan.metaLine.split("\n").forEach((line) => {
+    cursorY += plan.metaSize * plan.lineHeight
+    parts.push(
+      `<text x="${textX.toFixed(2)}" y="${cursorY.toFixed(2)}" font-size="${plan.metaSize}" font-weight="500" font-family="${CE_SVG_FONT}" fill="rgba(255,255,255,0.9)" xml:space="preserve">${escapeHtmlText(line)}</text>`,
+    )
+  })
+  if (plan.contributionLines.length) {
+    cursorY += 3
+    plan.contributionLines.forEach((line) => {
+      cursorY += plan.contributionSize * 1.28
+      parts.push(
+        `<text x="${textX.toFixed(2)}" y="${cursorY.toFixed(2)}" font-size="${plan.contributionSize}" font-weight="400" font-family="${CE_SVG_FONT}" fill="rgba(255,255,255,0.92)" xml:space="preserve">${escapeHtmlText(line)}</text>`,
+      )
+    })
+  }
+  parts.push(`</g>`)
+  return parts.join("")
+}
+
+/** Arrow in the gap between the last career card and the target card. */
+function renderTargetArrow(x1: number, x2: number, midY: number, accent: string): string {
+  const a = escapeHtmlText(accent)
+  const head = Math.min(4, Math.max(2.5, (x2 - x1) / 3))
+  return `<g data-ce-target-arrow="1"><line x1="${(x1 + 1).toFixed(2)}" y1="${midY.toFixed(2)}" x2="${(x2 - 1).toFixed(2)}" y2="${midY.toFixed(2)}" stroke="${a}" stroke-width="1.1"/><path d="M ${(x2 - 1 - head).toFixed(2)} ${(midY - head).toFixed(2)} L ${(x2 - 1).toFixed(2)} ${midY.toFixed(2)} L ${(x2 - 1 - head).toFixed(2)} ${(midY + head).toFixed(2)}" fill="none" stroke="${a}" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></g>`
+}
+
+/**
+ * Labelled connection under the row: from the last career card to the target card.
+ * Returns the svg and the vertical space used.
+ */
+function renderTargetConnectionLabel(
+  label: string | undefined,
+  fromX: number,
+  toX: number,
+  y: number,
+  ctx: RenderCtx,
+  /** Right edge available for the label text (defaults to toX). */
+  textRight?: number,
+): { svg: string; height: number } {
+  if (!label?.trim() || ctx.config.showConnectionLabels === false) return { svg: "", height: 0 }
+  const dens = ctx.dens
+  const fs = Math.max(dens.connectionLabelSize, 8)
+  const a = escapeHtmlText(ctx.accent)
+  const width = Math.max(60, (textRight ?? toX) - fromX)
+  const lines = wrapAllLines(label, estimateCharsForWidth(width - 6, fs, 0.6))
+  const parts: string[] = [`<g data-ce-target-connection="1">`]
+  // Bracket from the last career card to the target card.
+  parts.push(
+    `<path d="M ${fromX.toFixed(2)} ${y} v 3 H ${toX.toFixed(2)} v -3" fill="none" stroke="${a}" stroke-opacity="0.55" stroke-width="0.8"/>`,
+  )
+  lines.forEach((line, i) => {
+    parts.push(
+      `<text x="${(fromX + 2).toFixed(2)}" y="${(y + 3 + fs + 1 + i * (fs + 2)).toFixed(2)}" font-size="${fs}" font-weight="500" font-family="${CE_SVG_FONT}" fill="${a}" xml:space="preserve">${escapeHtmlText(line)}</text>`,
+    )
+  })
+  parts.push(`</g>`)
+  return { svg: parts.join(""), height: 3 + lines.length * (fs + 2) + 4 }
+}
+
 // ─── 1. Progression Cards ───────────────────────────────────────────────────
 
 function fitProgressionTitleLines(
@@ -782,16 +1015,22 @@ function renderProgressionCards(ctx: RenderCtx): string {
         const track = tracks.find((t) => t.id === m.trackId)
         return !track || !isParallelCareerEvolutionTrack(track)
       })
-  const stages = sortChronological(
+  const target = targetNodeForRender(ctx.config)
+  const allStages = sortChronological(
     primaryMs.length > 0 ? primaryMs : ctx.prepared.milestones,
-  ).slice(0, 5)
+  )
+  // With a target node, keep the most recent stages so the destination stays readable.
+  const stages = target ? allStages.slice(-3) : allStages.slice(0, 5)
   if (!stages.length) return ""
   const dens = ctx.dens
   const pad = 0
   const usable = ctx.width - pad * 2
   const gap = dens.gap
   const n = stages.length
-  const cardW = Math.max(48, (usable - gap * Math.max(n - 1, 0)) / n)
+  const targetW = target ? targetCardWidth(usable) : 0
+  const arrowGap = target ? Math.max(gap * 2.4, 12) : 0
+  const stagesUsable = usable - targetW - arrowGap
+  const cardW = Math.max(48, (stagesUsable - gap * Math.max(n - 1, 0)) / n)
   const innerW = Math.max(24, cardW - dens.padX * 2)
 
   type CardPlan = {
@@ -802,7 +1041,22 @@ function renderProgressionCards(ctx: RenderCtx): string {
     fontSize: number
     fullLabel: string
     contentH: number
+    noteLines: string[]
+    noteFont: number
+    noteLh: number
   }
+
+  // Evidence notes only on targeted CVs (a vacancy is attached). One size for the whole row.
+  const noteSize = Math.max(7.5, dens.secondarySize - 0.5)
+  const noteLineH = noteSize * 1.25
+  const rowNoteSize = target
+    ? Math.min(
+        noteSize,
+        ...stages
+          .filter((m) => m.evidenceNote?.trim())
+          .map((m) => fitEvidenceNote(m.evidenceNote!, innerW, noteSize).size),
+      )
+    : noteSize
 
   // Narrow card rows (3+) always use year-only on the graph so dates never clip
   // mid-token (e.g. "2016-12-2019-" / "2023-11-prese"). Full form stays in <title>.
@@ -844,7 +1098,13 @@ function renderProgressionCards(ctx: RenderCtx): string {
       ? dateFontSize + dens.dateToTitleGap
       : 0
     const titleBlock = lines.length * fontSize * dens.titleLineHeight
-    const contentH = dens.padY * 2 + dateBlock + titleBlock
+    const note =
+      target && m.evidenceNote?.trim()
+        ? fitEvidenceNote(m.evidenceNote, innerW, noteSize, rowNoteSize)
+        : null
+    const noteLines = note?.lines ?? []
+    const noteBlock = note ? 3 + note.lines.length * note.lineH : 0
+    const contentH = dens.padY * 2 + dateBlock + titleBlock + noteBlock
     return {
       m,
       date: dateFmt.display,
@@ -853,12 +1113,17 @@ function renderProgressionCards(ctx: RenderCtx): string {
       fontSize,
       fullLabel,
       contentH,
+      noteLines,
+      noteFont: note?.size ?? noteSize,
+      noteLh: note?.lineH ?? noteLineH,
     }
   })
 
+  const targetPlan = target ? planTargetCard(target, targetW, dens, ctx.language) : null
   const cardH = Math.max(
     dens.minCardH,
     ...plans.map((p) => Math.ceil(p.contentH)),
+    targetPlan?.height ?? 0,
   )
 
   const parts: string[] = []
@@ -866,7 +1131,8 @@ function renderProgressionCards(ctx: RenderCtx): string {
 
   plans.forEach((plan, i) => {
     const x = pad + i * (cardW + gap)
-    const isLast = i === n - 1
+    // The destination is highlighted when a target exists; otherwise the latest stage is.
+    const isLast = !targetPlan && i === n - 1
     const fill = isLast ? ctx.accent : accentRgba(ctx.accent, 0.07)
     const stroke = isLast ? ctx.accent : accentRgba(ctx.accent, 0.28)
     const textFill = isLast ? "#ffffff" : "#1a1a1a"
@@ -909,8 +1175,43 @@ function renderProgressionCards(ctx: RenderCtx): string {
         `<text x="${textX.toFixed(2)}" y="${cursorY.toFixed(2)}" font-size="${plan.fontSize}" font-weight="600" font-family="${CE_SVG_FONT}" fill="${textFill}" xml:space="preserve">${escapeHtmlText(line)}</text>`,
       )
     })
+    if (plan.noteLines.length) {
+      cursorY += 3
+      plan.noteLines.forEach((line) => {
+        cursorY += plan.noteLh
+        parts.push(
+          `<text data-ce-evidence-note="1" x="${textX.toFixed(2)}" y="${cursorY.toFixed(2)}" font-size="${plan.noteFont}" font-weight="400" font-family="${CE_SVG_FONT}" fill="${isLast ? "rgba(255,255,255,0.9)" : "#3d3d3d"}" xml:space="preserve">${escapeHtmlText(line)}</text>`,
+        )
+      })
+    }
     parts.push(`</g>`)
   })
+
+  if (targetPlan) {
+    const lastRight = pad + (n - 1) * (cardW + gap) + cardW
+    const targetX = lastRight + arrowGap
+    parts.push(renderTargetArrow(lastRight, targetX, y + cardH / 2, ctx.accent))
+    parts.push(renderTargetCard(targetPlan, targetX, y, cardH, ctx))
+    const fromIndex = Math.max(
+      0,
+      stages.findIndex((m) => m.id === targetPlan.target.fromMilestoneId),
+    )
+    const fromCenter =
+      pad + (stages.some((m) => m.id === targetPlan.target.fromMilestoneId) ? fromIndex : n - 1) *
+        (cardW + gap) + cardW / 2
+    const conn = renderTargetConnectionLabel(
+      targetPlan.target.connectionLabel,
+      fromCenter,
+      targetX + targetW / 2,
+      y + cardH + 2,
+      ctx,
+      targetX + targetW,
+    )
+    if (conn.svg) {
+      parts.push(conn.svg)
+      y += conn.height
+    }
+  }
   y += cardH + dens.gap
 
   // Optional parallel footnote when Show parallel work is on (not a second card row)
@@ -1068,33 +1369,66 @@ function renderParallelTracks(ctx: RenderCtx): string {
     `<text x="${pad}" y="${y + 9}" font-size="${dens.trackLabelSize}" font-weight="600" letter-spacing="0.04em" font-family="${CE_SVG_FONT}" fill="#666666">${escapeHtmlText(safeText(track0.label, "Track").toUpperCase())}</text>`,
   )
   y += dens.density === "standard" ? 15 : 13
-  const n0 = Math.max(on0.length, 1)
-  const w0 = (usable - gap * Math.max(n0 - 1, 0)) / n0
-  if (on0.length === 0) {
+  const target = on0.length > 0 ? targetNodeForRender(ctx.config) : null
+  const targetW = target ? targetCardWidth(usable) : 0
+  const arrowGap = target ? Math.max(gap * 2.4, 12) : 0
+  const targetPlan = target ? planTargetCard(target, targetW, dens, ctx.language) : null
+  const row0Usable = usable - targetW - arrowGap
+  // With a target node, show the most recent stations so the destination stays readable.
+  const row0 = target ? on0.slice(-3) : on0
+  const n0 = Math.max(row0.length, 1)
+  const w0 = (row0Usable - gap * Math.max(n0 - 1, 0)) / n0
+  const noteSize = Math.max(7.5, dens.secondarySize - 0.5)
+  const noteLineH = noteSize * 1.25
+  const capsuleInnerW = Math.max(20, w0 - 14)
+  const rowNoteSize = target
+    ? Math.min(
+        noteSize,
+        ...row0
+          .filter((m) => m.evidenceNote?.trim())
+          .map((m) => fitEvidenceNote(m.evidenceNote!, capsuleInnerW, noteSize).size),
+      )
+    : noteSize
+  const capsulePlans = row0.map((m) => {
+    const innerW = capsuleInnerW
+    const date = formatDateLabel(m.start, m.end, {
+      maxChars: Math.max(10, Math.floor(innerW / (dens.dateSize * 0.62))),
+      language: ctx.language,
+      density: dens.density,
+      dateDisplay: ctx.config.dateDisplay,
+      forceCompact: dens.density === "compact",
+    })
+    const { linesSource, fullLabel, hasShortDisplay } = milestoneCardLabel(m)
+    const { lines, fontSize } = fitParallelCapsuleTitle(linesSource, innerW, hasShortDisplay, dens)
+    // Evidence notes only on targeted CVs.
+    const note =
+      target && m.evidenceNote?.trim()
+        ? fitEvidenceNote(m.evidenceNote, innerW, noteSize, rowNoteSize)
+        : null
+    const noteLines = note?.lines ?? []
+    const noteFont = note?.size ?? noteSize
+    const noteLh = note?.lineH ?? noteLineH
+    // +2 keeps the date line clear of the title (no overlapping line boxes).
+    const titleY = date.display ? dens.dateSize + 14 : 13
+    const titleBottom = titleY + (lines.length - 1) * fontSize * 1.18
+    const contentH =
+      titleBottom + (noteLines.length ? 3 + noteLines.length * noteLh : 0) + dens.padY + 2
+    return { m, date, lines, fontSize, fullLabel, hasShortDisplay, noteLines, noteFont, noteLh, titleY, titleBottom, contentH }
+  })
+  const capsuleRowH = Math.ceil(
+    Math.max(capsuleH, ...capsulePlans.map((p) => p.contentH), targetPlan?.height ?? 0),
+  )
+  if (row0.length === 0) {
     parts.push(
       `<rect x="${pad}" y="${y}" width="${usable}" height="${capsuleH}" rx="${dens.rx}" fill="${accentRgba(ctx.accent, 0.06)}" stroke="${escapeHtmlText(ctx.accent)}" stroke-opacity="0.2" stroke-width="0.75"/>`,
     )
   } else {
-    on0.forEach((m, i) => {
+    capsulePlans.forEach((plan, i) => {
+      const { m, date, lines, fontSize, fullLabel, hasShortDisplay } = plan
       const x = pad + i * (w0 + gap)
       const fill = accentRgba(ctx.accent, 0.1 + (i / Math.max(n0 - 1, 1)) * 0.18)
-      const innerW = Math.max(20, w0 - 14)
-      const date = formatDateLabel(m.start, m.end, {
-        maxChars: Math.max(10, Math.floor(innerW / (dens.dateSize * 0.62))),
-        language: ctx.language,
-        density: dens.density,
-        dateDisplay: ctx.config.dateDisplay,
-        forceCompact: dens.density === "compact",
-      })
-      const { linesSource, fullLabel, hasShortDisplay } = milestoneCardLabel(m)
-      const { lines, fontSize } = fitParallelCapsuleTitle(
-        linesSource,
-        innerW,
-        hasShortDisplay,
-        dens,
-      )
       parts.push(
-        `<g data-ce-milestone="${escapeHtmlText(m.id)}"><rect x="${x}" y="${y}" width="${w0}" height="${capsuleH}" rx="${dens.rx}" fill="${fill}" stroke="${escapeHtmlText(ctx.accent)}" stroke-opacity="0.3" stroke-width="0.75"/>`,
+        `<g data-ce-milestone="${escapeHtmlText(m.id)}"><rect x="${x}" y="${y}" width="${w0}" height="${capsuleRowH}" rx="${dens.rx}" fill="${fill}" stroke="${escapeHtmlText(ctx.accent)}" stroke-opacity="0.3" stroke-width="0.75"/>`,
       )
       const tipParts: string[] = []
       if (fullLabel && (hasShortDisplay || lines.some((l) => l.endsWith("…")))) {
@@ -1109,12 +1443,41 @@ function renderParallelTracks(ctx: RenderCtx): string {
           `<text x="${x + 7}" y="${y + 11}" font-size="${dens.dateSize}" fill="#6b6b6b" font-family="${CE_SVG_FONT}">${escapeHtmlText(date.display)}</text>`,
         )
       }
-      const titleY = y + (date.display ? dens.dateSize + 12 : 13)
-      parts.push(`${renderParallelCapsuleTitleTexts(lines, fontSize, x + 7, titleY)}</g>`)
+      parts.push(renderParallelCapsuleTitleTexts(lines, fontSize, x + 7, y + plan.titleY))
+      let noteY = y + plan.titleBottom + 3
+      for (const line of plan.noteLines) {
+        noteY += plan.noteLh
+        parts.push(
+          `<text data-ce-evidence-note="1" x="${x + 7}" y="${noteY.toFixed(2)}" font-size="${plan.noteFont}" font-weight="400" fill="#3d3d3d" font-family="${CE_SVG_FONT}" xml:space="preserve">${escapeHtmlText(line)}</text>`,
+        )
+      }
+      parts.push(`</g>`)
     })
   }
+  let row0H = row0.length ? capsuleRowH : capsuleH
+  if (targetPlan) {
+    row0H = capsuleRowH
+    const lastRight = pad + (n0 - 1) * (w0 + gap) + w0
+    const targetX = lastRight + arrowGap
+    parts.push(renderTargetArrow(lastRight, targetX, y + capsuleRowH / 2, ctx.accent))
+    parts.push(renderTargetCard(targetPlan, targetX, y, row0H, ctx))
+    const fromIdx = row0.findIndex((m) => m.id === targetPlan.target.fromMilestoneId)
+    const fromCenter = pad + (fromIdx >= 0 ? fromIdx : n0 - 1) * (w0 + gap) + w0 / 2
+    const conn = renderTargetConnectionLabel(
+      targetPlan.target.connectionLabel,
+      fromCenter,
+      targetX + targetW / 2,
+      y + row0H + 2,
+      ctx,
+      targetX + targetW,
+    )
+    if (conn.svg) {
+      parts.push(conn.svg)
+      row0H += conn.height
+    }
+  }
   parts.push(`</g>`)
-  y += capsuleH + (dens.density === "standard" ? 6 : 4)
+  y += row0H + (dens.density === "standard" ? 6 : 4)
 
   // ── Relationship + second row: only when parallel milestones exist ──────
   // Never print editor instructions ("Mark a role under Edit…") on the CV/PDF.
@@ -1194,7 +1557,7 @@ function renderParallelTracks(ctx: RenderCtx): string {
           `<text x="${pad + 10}" y="${y + 12}" font-size="${dens.dateSize}" fill="#6b6b6b" font-family="${CE_SVG_FONT}">${escapeHtmlText(date.display)}</text>`,
         )
       }
-      const titleY = y + (date.display ? dens.dateSize + 13 : 14)
+      const titleY = y + (date.display ? dens.dateSize + 15 : 14)
       parts.push(`${renderParallelCapsuleTitleTexts(lines, fontSize, pad + 10, titleY)}</g>`)
     } else {
       const n1 = on1.length
@@ -1227,7 +1590,7 @@ function renderParallelTracks(ctx: RenderCtx): string {
             `<text x="${x + 8}" y="${y + 12}" font-size="${dens.dateSize}" fill="#6b6b6b" font-family="${CE_SVG_FONT}">${escapeHtmlText(date.display)}</text>`,
           )
         }
-        const titleY = y + (date.display ? dens.dateSize + 13 : 14)
+        const titleY = y + (date.display ? dens.dateSize + 15 : 14)
         parts.push(`${renderParallelCapsuleTitleTexts(lines, fontSize, x + 8, titleY)}</g>`)
       })
     }
@@ -1237,7 +1600,7 @@ function renderParallelTracks(ctx: RenderCtx): string {
 
   return wrapSvg(
     ctx.width,
-    Math.min(y, dens.twoTrackMaxPx),
+    targetPlan ? y : Math.min(y, dens.twoTrackMaxPx),
     parts.join(""),
     ctx.alt,
     "parallel",
