@@ -82,6 +82,8 @@ export function coverLetterLogoImageStyle(widthPx?: number, heightPx?: number): 
 
 /** Raster images at 3× then display at 1× so PDF capture stays sharp without excess height. */
 export const PDF_EXPORT_IMAGE_DPR = 3
+/** The round photo is small and viewed zoomed in PDFs — rasterize it denser than logos. */
+export const PDF_EXPORT_PHOTO_DPR = 6
 export const PDF_EXPORT_IMAGE_JPEG_QUALITY = 0.92
 
 /** Body ~10.5–11pt; compact line-height for single-page A4. */
@@ -119,6 +121,9 @@ export function buildCoverLetterExportHtml(data: CoverLetterExportData): string 
       ? `<div style="margin:0 0 2px 0;font-weight:600;font-size:12pt;line-height:1.3;color:${TEXT};">${escapePlain(applicantName)}</div>`
       : "",
     addressLines,
+    applicantPhone
+      ? `<div class="cover-letter-sender-phone" style="margin:0;padding:0;color:${MUTED};font-size:${META_FONT};line-height:1.35;">${escapePlain(applicantPhone)}</div>`
+      : "",
     applicantEmail
       ? `<div style="margin:0;padding:0;color:${MUTED};font-size:${META_FONT};line-height:1.35;">${escapePlain(applicantEmail)}</div>`
       : "",
@@ -126,12 +131,8 @@ export function buildCoverLetterExportHtml(data: CoverLetterExportData): string 
     .filter(Boolean)
     .join("")
 
-  /** Right column must fit 72px photo + phone without overflowing A4 content box. */
-  const SENDER_RIGHT_COL_PX = Math.max(COVER_LETTER_PROFILE_DISPLAY_PX + 8, 112)
-
-  const phoneBlock = applicantPhone
-    ? `<div class="cover-letter-sender-phone" style="margin:0;padding:0;color:${MUTED};font-size:${META_FONT};line-height:1.3;text-align:right;text-align-last:right;white-space:normal;overflow-wrap:anywhere;word-break:break-word;max-width:100%;">${escapePlain(applicantPhone)}</div>`
-    : ""
+  /** Right column holds only the 72px photo (phone sits under the address on the left). */
+  const SENDER_RIGHT_COL_PX = COVER_LETTER_PROFILE_DISPLAY_PX + 12
 
   const photoBlock = data.profileImage
     ? `<img
@@ -143,21 +144,11 @@ export function buildCoverLetterExportHtml(data: CoverLetterExportData): string 
         />`
     : ""
 
-  const rightSenderCell =
-    phoneBlock || photoBlock
-      ? `<table role="presentation" class="cover-letter-sender-right-inner" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%;max-width:100%;margin:0;table-layout:fixed;">
-          ${
-            phoneBlock
-              ? `<tr><td style="padding:0 0 ${photoBlock ? "8px" : "0"} 0;text-align:right;text-align-last:right;vertical-align:top;width:100%;">${phoneBlock}</td></tr>`
-              : ""
-          }
-          ${
-            photoBlock
-              ? `<tr><td style="padding:0;text-align:right;text-align-last:right;vertical-align:top;width:100%;">${photoBlock}</td></tr>`
-              : ""
-          }
+  const rightSenderCell = photoBlock
+    ? `<table role="presentation" class="cover-letter-sender-right-inner" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%;max-width:100%;margin:0;table-layout:fixed;">
+          <tr><td style="padding:0;text-align:right;text-align-last:right;vertical-align:top;width:100%;">${photoBlock}</td></tr>
         </table>`
-      : ""
+    : ""
 
   const hasSenderHeader = leftSenderLines.trim().length > 0 || Boolean(rightSenderCell)
 
@@ -288,7 +279,7 @@ export async function prepareCoverLetterExportData(
     try {
       profileImage = await flattenProfilePhotoForPdfExport(
         profileImage.trim(),
-        COVER_LETTER_PROFILE_DISPLAY_PX * PDF_EXPORT_IMAGE_DPR,
+        COVER_LETTER_PROFILE_DISPLAY_PX * PDF_EXPORT_PHOTO_DPR,
         "#ffffff",
         PDF_EXPORT_IMAGE_JPEG_QUALITY,
       )
