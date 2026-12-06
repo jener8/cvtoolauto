@@ -329,7 +329,7 @@ export function StandaloneCoverLetter({
     let cancelled = false
     flatteningPhotoRef.current = true
     void flattenImageDataUrl(profileImage, {
-      maxWidth: 400,
+      maxWidth: 600,
       quality: 0.92,
       backgroundColor: "#ffffff",
     })
@@ -1631,7 +1631,7 @@ export function StandaloneCoverLetter({
                       hint="Appears in the top corner of the letter, separate from your resume."
                       value={profileImage}
                       onChange={setProfileImage}
-                      maxWidth={400}
+                      maxWidth={600}
                       previewShape="circle"
                     />
                   </AccordionContent>
@@ -1712,16 +1712,14 @@ export function StandaloneCoverLetter({
                           {line}
                         </p>
                       ))}
+                      {displayApplicantPhone ? (
+                        <p className="text-neutral-800">{displayApplicantPhone}</p>
+                      ) : null}
                       {displayApplicantEmail ? (
                         <p className="text-neutral-800">{displayApplicantEmail}</p>
                       ) : null}
                     </div>
-                    <div className="flex w-max max-w-[11rem] flex-col items-end gap-2 text-sm leading-snug">
-                      {displayApplicantPhone ? (
-                        <p className="whitespace-nowrap text-right text-neutral-800">
-                          {displayApplicantPhone}
-                        </p>
-                      ) : null}
+                    <div className="flex w-max flex-col items-end">
                       {profileImage ? (
                         <img
                           src={profileImage}

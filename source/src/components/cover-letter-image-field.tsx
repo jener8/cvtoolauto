@@ -30,7 +30,8 @@ export function CoverLetterImageField({
   previewShape = "rectangle",
 }: CoverLetterImageFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const uploadMaxWidth = previewShape === "circle" ? Math.max(maxWidth, 400) : maxWidth
+  // Round photo: keep enough pixels for a sharp 72px circle in zoomed PDFs (≈6×).
+  const uploadMaxWidth = previewShape === "circle" ? Math.max(maxWidth, 600) : maxWidth
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]

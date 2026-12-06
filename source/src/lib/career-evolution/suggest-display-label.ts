@@ -553,3 +553,105 @@ export function mergePreservingUserDisplayLabels(
     return m
   })
 }
+
+/**
+ * Carry short display labels across a Graph-text re-parse.
+ * Auto labels only survive while the stage text is unchanged (so an edited stage
+ * never keeps stale wording), and stay marked "auto" — legacy labels without an
+ * origin are no longer promoted to protected "user" labels.
+ * Hand-written short labels are always kept.
+ */
+export function mergeMilestoneDisplayLabels(
+  parsed: CareerEvolutionMilestone[],
+  previous: CareerEvolutionMilestone[],
+): CareerEvolutionMilestone[] {
+  if (!previous.length) return parsed
+  return parsed.map((parsedMilestone) => {
+    let m = parsedMilestone
+    const prev =
+      previous.find((p) => p.id === m.id) ||
+      previous.find(
+        (p) =>
+          p.label === m.label &&
+          (p.start || "") === (m.start || "") &&
+          (p.end || "") === (m.end || ""),
+      )
+    if (!prev) return m
+    const labelSame = (prev.label || "").trim() === (m.label || "").trim()
+    // Evidence notes: hand-written always kept; generated ones only while the station is unchanged.
+    if (prev.evidenceNote && (prev.evidenceNoteOrigin === "user" || labelSame)) {
+      m = { ...m, evidenceNote: prev.evidenceNote, evidenceNoteOrigin: prev.evidenceNoteOrigin }
+    }
+    // Hand-written short labels (including intentional empties) are never overwritten.
+    if (prev.displayLabelOrigin === "user") {
+      return {
+        ...m,
+        displayLabel: prev.displayLabel?.trim() || undefined,
+        displayLabelOrigin: "user",
+      }
+    }
+    const labelUnchanged = (prev.label || "").trim() === (m.label || "").trim()
+    if (labelUnchanged && prev.displayLabel?.trim()) {
+      return {
+        ...m,
+        displayLabel: prev.displayLabel.trim(),
+        displayLabelOrigin: "auto",
+      }
+    }
+    // Stage text changed → drop the stale auto label so the graph shows the new text.
+    return { ...m, displayLabel: undefined, displayLabelOrigin: undefined }
+  })
+}
+
+/**
+ * The Graph-text parser assigns fresh ids on every parse. Re-use the previous id for
+ * stations that are still the same (same label + dates, or same dates/track after a
+ * label edit, or same position when the count is unchanged) so notes, the target
+ * anchor and saved state survive typing. Connections are remapped accordingly.
+ */
+export function stabilizeParsedMilestoneIds<
+  C extends { fromMilestoneId: string; toMilestoneId: string },
+>(
+  parsed: { milestones: CareerEvolutionMilestone[]; connections: C[] },
+  previous: CareerEvolutionMilestone[],
+): { milestones: CareerEvolutionMilestone[]; connections: C[] } {
+  if (!previous.length || !parsed.milestones.length) return parsed
+  const used = new Set<string>()
+  const idMap = new Map<string, string>()
+  const take = (m: CareerEvolutionMilestone, prev: CareerEvolutionMilestone | undefined) => {
+    if (!prev || used.has(prev.id)) return false
+    used.add(prev.id)
+    idMap.set(m.id, prev.id)
+    return true
+  }
+  const same = (a?: string, b?: string) => (a || "") === (b || "")
+  // 1) exact label + dates
+  for (const m of parsed.milestones) {
+    take(m, previous.find((p) => !used.has(p.id) && p.label === m.label && same(p.start, m.start) && same(p.end, m.end)))
+  }
+  // 2) same dates + track (label edited)
+  for (const m of parsed.milestones) {
+    if (idMap.has(m.id)) continue
+    take(
+      m,
+      previous.find(
+        (p) => !used.has(p.id) && same(p.start, m.start) && same(p.end, m.end) && same(p.trackId, m.trackId),
+      ),
+    )
+  }
+  // 3) same position when the number of stations is unchanged
+  if (parsed.milestones.length === previous.length) {
+    parsed.milestones.forEach((m, i) => {
+      if (!idMap.has(m.id)) take(m, previous[i])
+    })
+  }
+  const remap = (id: string) => idMap.get(id) ?? id
+  return {
+    milestones: parsed.milestones.map((m) => ({ ...m, id: remap(m.id) })),
+    connections: parsed.connections.map((c) => ({
+      ...c,
+      fromMilestoneId: remap(c.fromMilestoneId),
+      toMilestoneId: remap(c.toMilestoneId),
+    })),
+  }
+}

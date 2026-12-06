@@ -56,6 +56,8 @@ import { AiLiteracyGuideContent } from "@/components/ai-literacy-guide-dialog"
 import { PrivacyCentreContent } from "@/components/privacy-centre-dialog"
 import { ResumeTranslateOverlay } from "@/components/resume-translate-overlay"
 import { CareerEvolutionPanel } from "@/components/career-evolution-panel"
+import { useCareerEvolutionTargetSync } from "@/components/use-career-evolution-target-sync"
+import { useEvidenceToRoleAutoFill } from "@/components/use-evidence-to-role-autofill"
 import { ExperienceRolesPanel } from "@/components/experience-roles-panel"
 import { loadCareerProfilePrefs } from "@/lib/career-profile/storage"
 
@@ -213,6 +215,17 @@ export function ResumeFormatterSidebar(props: ResumeFormatterSidebarProps) {
   } = props
 
   const workspace = useFormatterWorkspaceOptional()
+
+  // Career Evolution: final node follows the vacancy attached to this CV.
+  useCareerEvolutionTargetSync({ contactInfo, setContactInfo, resumeText, jobDescription })
+  // Evidence-to-Role: auto-fill from the linked vacancy + verified CV achievements when empty.
+  useEvidenceToRoleAutoFill({
+    contactInfo,
+    setContactInfo,
+    resumeText,
+    jobDescription,
+    careerPositioning: loadCareerProfilePrefs().currentPositioning,
+  })
 
   const jobAdvertValue = resolveJobAdvertSource(
     contactInfo.jobAdvertSource,

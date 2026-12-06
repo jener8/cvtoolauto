@@ -154,6 +154,9 @@ export function flattenProfilePhotoForPdfExport(
   return new Promise((resolve, reject) => {
     const img = new Image()
     img.onload = () => {
+      // Never upscale past the source (that only blurs); keep a sensible minimum.
+      const shortest = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height)
+      sizePx = Math.max(Math.min(sizePx, shortest), Math.min(sizePx, 216))
       const canvas = document.createElement("canvas")
       canvas.width = sizePx
       canvas.height = sizePx
