@@ -5623,6 +5623,7 @@ export default function Home() {
             onNavigateCareerBrain={() => handleWorkspaceNavigate("careerBrain")}
             onNavigateRoleStrategy={() => handleWorkspaceNavigate("roleMatches")}
             onNavigateDiscoverJobs={() => handleWorkspaceNavigate("liveJobs")}
+            onNavigateTrainCvWriter={() => handleWorkspaceNavigate("trainCvWriter")}
           />
         ) : null}
         {view === "roleMatches" ? (

@@ -333,3 +333,9 @@
 .career-profile-page__consent input {
   margin-top: 0.15rem;
 }
+
+/* Train my CV writer — instructions card (component: components/train-cv-writer/writing-instructions-card.tsx) */
+.career-profile-page__train {
+  max-width: 48rem;
+  margin-bottom: 1.25rem;
+}

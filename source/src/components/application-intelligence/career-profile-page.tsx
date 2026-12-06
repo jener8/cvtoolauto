@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Search, Settings2, Sparkles } from "lucide-react"
+import { WritingInstructionsCard } from "@/components/train-cv-writer/writing-instructions-card"
 import "./career-profile-page.css"
 
 const EMPLOYMENT_OPTIONS: Array<{ id: EmploymentPreference; label: string }> = [
@@ -51,6 +52,8 @@ type CareerProfilePageProps = {
   onNavigateCareerBrain: () => void
   onNavigateRoleStrategy: () => void
   onNavigateDiscoverJobs?: () => void
+  /** Opens the full Train my CV Writer section (evidence, feedback review). */
+  onNavigateTrainCvWriter?: () => void
 }
 
 export function CareerProfilePage({
@@ -58,6 +61,7 @@ export function CareerProfilePage({
   onNavigateCareerBrain,
   onNavigateRoleStrategy,
   onNavigateDiscoverJobs,
+  onNavigateTrainCvWriter,
 }: CareerProfilePageProps) {
   usePageTitle(pageTitleForSection("careerProfile"))
 
@@ -203,6 +207,10 @@ export function CareerProfilePage({
           </button>
         </div>
       </section>
+
+      <div className="career-profile-page__train">
+        <WritingInstructionsCard onOpenTraining={onNavigateTrainCvWriter} />
+      </div>
 
       <div className="career-profile-page__grid">
         <section className="career-profile-page__card" aria-labelledby="story-heading">
