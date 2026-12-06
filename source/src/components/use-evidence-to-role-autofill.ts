@@ -84,7 +84,18 @@ export function useEvidenceToRoleAutoFill<T extends ContactInfoLike>(input: {
       targetCompany: contactInfo.targetCompany,
       careerPositioning: input.careerPositioning,
       language,
-    }).then((result) => {
+    })
+      // A failed request (network, or a page left open across a deploy) becomes a
+      // "failed" status with Retry instead of an uncaught error.
+      .catch((err: unknown) => ({
+        ok: false as const,
+        reason: "failed" as const,
+        message:
+          language === "de"
+            ? `Evidenz→Anforderungs-Paare konnten nicht erzeugt werden (${err instanceof Error ? err.message : "Anfrage fehlgeschlagen"}). Bitte Seite neu laden und erneut versuchen.`
+            : `Could not generate evidence-to-requirement pairs (${err instanceof Error ? err.message : "request failed"}). Reload the page and try again.`,
+      }))
+      .then((result) => {
       runningKey.current = null
       const now = latest.current
       const currentKey = vacancyKeyFor({
