@@ -101,7 +101,14 @@ export function useCareerEvolutionTargetSync<T extends ContactInfoLike>(input: {
           employer: m.description?.split(" · ")[1],
           evidence: evidenceLinesForMilestone(resumeText, m),
         })),
-      }).then((result) => {
+      })
+        // A failed request (network, or a page left open across a deploy) must never
+        // take the page down: fall back to the grounded text already on the node.
+        .catch((err: unknown) => ({
+          ok: false as const,
+          error: err instanceof Error ? err.message : "Request failed",
+        }))
+        .then((result) => {
         const now = latest.current.contactInfo;
         const current = now.careerEvolution;
         // Vacancy or timeline may have changed while waiting — only apply to the same run.

@@ -1864,6 +1864,7 @@ export function ResumePreview({
     items: string[],
     sectionMargin: string,
     wrapBody?: (body: string) => string,
+    columns: 2 | 3 = 2,
   ): string => {
     const wrap = wrapBody ?? ((body: string) => body)
     const bullet = getColumnBulletStyle()
@@ -1871,8 +1872,19 @@ export function ResumePreview({
     if (sectionTitleHTML) {
       parts.push(wrapPdfBlock("section-title", sectionTitleHTML))
     }
-    for (const item of items) {
-      const html = wrap(renderCVColumnListItemHtml(item, bullet))
+    // One page block per ROW (not per item) so `[columns=n]` keeps its columns in the
+    // A4 preview and PDF, while rows can still break across pages. Same order as the
+    // unpaginated list: item 1 left, item 2 right, item 3 left, …
+    const widthPct = (100 / columns).toFixed(4)
+    for (let i = 0; i < items.length; i += columns) {
+      const rowItems = items.slice(i, i + columns)
+      const cells = Array.from({ length: columns }, (_, c) => {
+        const item = rowItems[c]
+        const body = item ? renderCVColumnListItemHtml(item, bullet) : ""
+        return `<td class="cv-column-list__col" style="width: ${widthPct}%; vertical-align: top; padding: 0; padding-right: 12px;">${body}</td>`
+      }).join("")
+      const rowHtml = `<table class="cv-column-list cv-column-list--cols-${columns} cv-column-list--row" style="width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0; padding: 0; font-size: ${bullet.fontSize}px; line-height: ${bullet.lineHeight};"><tbody><tr>${cells}</tr></tbody></table>`
+      const html = wrap(rowHtml)
       if (!html.trim()) continue
       parts.push(wrapPdfBlock("skill-item", html))
     }
@@ -2132,7 +2144,13 @@ export function ResumePreview({
     if (columnCount > 1 && !sectionHasStructuredEntries(section.content)) {
       const items = parseTwoColumnSectionItems(section.content)
       if (items.length > 0) {
-        return renderSkillItemsPdfBlocks(sectionTitleHTML, items, sectionMargin, wrapBody)
+        return renderSkillItemsPdfBlocks(
+          sectionTitleHTML,
+          items,
+          sectionMargin,
+          wrapBody,
+          columnCount >= 3 ? 3 : 2,
+        )
       }
     }
     return renderSectionPdfBlocks(
