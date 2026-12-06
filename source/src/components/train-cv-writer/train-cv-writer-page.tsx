@@ -26,6 +26,8 @@ import {
   type EntryDraft,
   type ResumeOption,
 } from "@/components/train-cv-writer/training-entry-dialog"
+import { toWorkspaceApplicationOptions } from "@/lib/cv-training/workspace-application"
+import type { JobApplication } from "@/lib/types"
 import "./train-cv-writer.css"
 
 type TabId = "overview" | "evidence" | "preferences" | "applications" | "all"
@@ -54,7 +56,13 @@ function natureClass(category: string): string {
   return nature ? `tcw-chip tcw-chip--${nature}` : "tcw-chip"
 }
 
-export function TrainCvWriterPage({ versions = [] }: { versions?: Array<{ id: string; name: string }> }) {
+export function TrainCvWriterPage({
+  versions = [],
+  jobApplications = [],
+}: {
+  versions?: Array<{ id: string; name: string }>
+  jobApplications?: JobApplication[]
+}) {
   usePageTitle(pageTitleForSection("trainCvWriter"))
 
   const [entries, setEntries] = useState<TrainingEntry[]>([])
@@ -129,6 +137,11 @@ export function TrainCvWriterPage({ versions = [] }: { versions?: Array<{ id: st
   const resumes: ResumeOption[] = useMemo(
     () => versions.map((v) => ({ id: v.id, name: v.name || "Untitled CV" })),
     [versions],
+  )
+
+  const applicationOptions = useMemo(
+    () => toWorkspaceApplicationOptions(jobApplications, versions),
+    [jobApplications, versions],
   )
 
   const coreVersions = useMemo(
@@ -894,6 +907,7 @@ export function TrainCvWriterPage({ versions = [] }: { versions?: Array<{ id: st
         title={editTitle}
         roleOptions={roleOptions}
         resumes={resumes}
+        applications={applicationOptions}
         saving={savingEntry}
         onClose={() => setEditDraft(null)}
         onSave={(d) => void saveEntry(d)}

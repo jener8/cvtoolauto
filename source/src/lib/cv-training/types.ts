@@ -106,6 +106,8 @@ export const BUILT_IN_ROLE_CATEGORIES: Array<{ id: string; label: string; keywor
 export type RoleCategoryOption = { id: string; label: string; keywords: string[]; custom?: boolean }
 
 export type ApplicationDetails = {
+  /** Linked EquitAI workspace application, when picked from the workspace. */
+  jobApplicationId?: string
   company?: string
   jobTitle?: string
   jobDescription?: string

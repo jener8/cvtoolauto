@@ -17,6 +17,8 @@ import {
   parseTrainingJsonImport,
 } from "../lib/cv-training/export"
 import type { TrainingEntry } from "../lib/cv-training/types"
+import { toWorkspaceApplicationOptions } from "../lib/cv-training/workspace-application"
+import type { JobApplication } from "../lib/types"
 
 let n = 0
 function entry(p: Partial<TrainingEntry>): TrainingEntry {
@@ -138,5 +140,25 @@ assert.match(md, /only for: Accessibility/)
 const d1 = entry({ category: "writing_rule", content: "Use British English." })
 const d2 = entry({ category: "writing_rule", content: "use british english" })
 assert.equal(findDuplicateGroups([d1, d2, fact]).length, 1)
+
+// Workspace application picker mapping
+const jobs = [
+  { id: "j1", jobTitle: "UX Lead", company: "Acme", jobDescription: "JD one", resumeVersionId: "v1", appliedDate: Date.UTC(2026, 9, 1),
+    pipeline: [{ stage: "applied", outcome: "passed" }, { stage: "hr_screening", outcome: "rejected" }] },
+  { id: "j2", jobTitle: "Researcher — Beta", company: "Beta", jobDescription: "JD two", resumeVersionId: "", appliedDate: Date.UTC(2026, 10, 1),
+    pipeline: [{ stage: "applied", outcome: "pending" }] },
+] as unknown as JobApplication[]
+const options = toWorkspaceApplicationOptions(jobs, [{ id: "v1", name: "Acme tailored CV" }])
+assert.equal(options[0]?.id, "j2", "newest first")
+assert.equal(options[0]?.label, "Researcher — Beta", "company not repeated when already in title")
+assert.equal(options[0]?.details.outcome, "Not yet known")
+assert.equal(options[0]?.resumeVersionId, null)
+const acme = options[1]!
+assert.equal(acme.label, "UX Lead — Acme")
+assert.equal(acme.details.cvUsed, "Acme tailored CV")
+assert.equal(acme.resumeVersionId, "v1")
+assert.equal(acme.details.applicationDate, "2026-10-01")
+assert.equal(acme.details.jobApplicationId, "j1")
+assert.equal(acme.details.jobDescription, "JD one")
 
 console.log("test-cv-training: ok")

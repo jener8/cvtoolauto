@@ -19,6 +19,7 @@ import {
   type RoleCategoryOption,
   type TrainingEntryInput,
 } from "@/lib/cv-training/types"
+import type { WorkspaceApplicationOption } from "@/lib/cv-training/workspace-application"
 
 export type EntryDraft = TrainingEntryInput & { id?: string }
 
@@ -104,6 +105,7 @@ export function TrainingEntryDialog({
   title,
   roleOptions,
   resumes,
+  applications = [],
   saving,
   onClose,
   onSave,
@@ -113,6 +115,7 @@ export function TrainingEntryDialog({
   title: string
   roleOptions: RoleCategoryOption[]
   resumes: ResumeOption[]
+  applications?: WorkspaceApplicationOption[]
   saving: boolean
   onClose: () => void
   onSave: (draft: EntryDraft) => void
@@ -216,6 +219,55 @@ export function TrainingEntryDialog({
 
             {isApplication ? (
               <>
+                <label className="tcw-field tcw-field--full">
+                  <span className="tcw-label">Pick from your workspace</span>
+                  <select
+                    className="tcw-select"
+                    value={app.jobApplicationId ?? ""}
+                    onChange={(e) => {
+                      const picked = applications.find((a) => a.id === e.target.value)
+                      if (!picked) {
+                        patchApp({ jobApplicationId: undefined })
+                        return
+                      }
+                      setForm((prev) => {
+                        if (!prev) return prev
+                        const prevApp = prev.details?.application ?? {}
+                        // Workspace values fill the vacancy fields; feedback you already typed is kept.
+                        return {
+                          ...prev,
+                          title: prev.title?.trim() ? prev.title : picked.label,
+                          resumeVersionId: picked.resumeVersionId,
+                          details: {
+                            ...(prev.details ?? {}),
+                            application: {
+                              ...prevApp,
+                              ...picked.details,
+                              recruiterFeedback: prevApp.recruiterFeedback,
+                              interviewFeedback: prevApp.interviewFeedback,
+                              rejectionReason: prevApp.rejectionReason,
+                              reflections: prevApp.reflections,
+                            },
+                          },
+                        }
+                      })
+                    }}
+                  >
+                    <option value="">
+                      {applications.length ? "Choose an application…" : "No applications in this workspace yet"}
+                    </option>
+                    {applications.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                        {a.details.applicationDate ? ` (${a.details.applicationDate})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="tcw-hint">
+                    Fills in the vacancy, company, date, tailored CV and current stage. You can still change anything
+                    and add feedback below.
+                  </span>
+                </label>
                 <label className="tcw-field">
                   <span className="tcw-label">Company</span>
                   <input className="tcw-input" value={app.company ?? ""} onChange={(e) => patchApp({ company: e.target.value })} />

@@ -5616,7 +5616,7 @@ export default function Home() {
             userEmail={userEmail}
           />
         ) : null}
-        {view === "trainCvWriter" ? <TrainCvWriterPage versions={versions} /> : null}
+        {view === "trainCvWriter" ? <TrainCvWriterPage versions={versions} jobApplications={jobApplications} /> : null}
         {view === "careerProfile" ? (
           <CareerProfilePage
             strategicProfile={strategicProfile}
