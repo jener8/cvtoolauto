@@ -41,19 +41,47 @@ const render = (c: CareerEvolutionConfig) =>
   renderCareerEvolutionSvgHtml(c, { accentColor: "#d4977a", language: "de" } as never)
 const vbH = (svg: string) => Number(svg.match(/viewBox="0 0 [\d.]+ ([\d.]+)"/)![1])
 
-test("without data points the graph is unchanged (no extra boxes or lines)", () => {
+test("without data points: no markers; connectors end in arrows at the target", () => {
   const svg = render(cfg())
   assert.ok(!/data-ce-data-point/.test(svg))
-  assert.equal((svg.match(/<path /g) || []).length, 4)
+  assert.equal((svg.match(/<path d="M /g) || []).length, 4 + 1, "4 connectors + 1 arrowhead shape")
+  assert.equal((svg.match(/marker-end="url\(#ce-arrow-/g) || []).length, 4)
 })
 
-test("data points render as their own dashed boxes, each flowing into the target", () => {
+type Box = { x: number; y: number; w: number; h: number }
+function labelBoxes(svg: string): Array<{ id: string; label: string; ring: { x: number; y: number }; lines: Box[] }> {
+  return [...svg.matchAll(/<g data-ce-data-point="([^"]+)"><title>([^<]+)<\/title><circle cx="([\d.]+)" cy="([\d.]+)"[\s\S]*?<\/g>/g)].map((m) => {
+    const lines = [...m[0].matchAll(/<text data-ce-data-point-label="1" x="([\d.]+)" y="([\d.]+)"[^>]*font-size="([\d.]+)"[^>]*>([^<]*)</g)].map((t) => {
+      const size = Number(t[3])
+      const w = t[4]!.length * size * 0.6
+      return { x: Number(t[1]), y: Number(t[2]) - size, w, h: size * 1.2 }
+    })
+    return { id: m[1]!, label: m[2]!, ring: { x: Number(m[3]), y: Number(m[4]) }, lines }
+  })
+}
+
+test("data points are round markers on the connectors, between roles and target, with labels", () => {
   const svg = render(cfg(["BITV-Zertifizierung", "Designsystem für i-Kfz entwickelt", "11 Teilnehmende in Nutzertests"]))
-  const boxes = [...svg.matchAll(/<g data-ce-data-point="[^"]+"><title>([^<]+)<\/title><rect[^>]*stroke-dasharray/g)].map((m) => m[1])
-  assert.deepEqual(boxes, ["BITV-Zertifizierung", "Designsystem für i-Kfz entwickelt", "11 Teilnehmende in Nutzertests"])
-  assert.equal((svg.match(/<path [^>]*stroke-dasharray/g) || []).length, 3, "one dashed line per data point")
-  assert.equal((svg.match(/<path /g) || []).length, 7)
-  assert.ok(vbH(svg) > vbH(render(cfg())), "graph grows to fit")
+  const pts = labelBoxes(svg)
+  assert.deepEqual(pts.map((p) => p.label), ["BITV-Zertifizierung", "Designsystem für i-Kfz entwickelt", "11 Teilnehmende in Nutzertests"])
+  assert.equal((svg.match(/<rect[^>]*stroke-dasharray/g) || []).length, 0, "no extra boxes in the role column")
+  const leftEdge = 168 - 16, rightEdge = 480 - (172 - 16)
+  for (const p of pts) {
+    assert.ok(p.ring.x > leftEdge && p.ring.x < rightEdge, `${p.label}: marker between roles and target`)
+    for (const l of p.lines) assert.ok(l.x >= leftEdge && l.x + l.w <= rightEdge + 0.5, `${p.label}: label inside the middle band`)
+  }
+  // markers never sit on top of each other
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+    assert.ok(Math.hypot(pts[i]!.ring.x - pts[j]!.ring.x, pts[i]!.ring.y - pts[j]!.ring.y) > 10, "markers apart")
+  }
+  // labels never overlap each other
+  const all = pts.flatMap((p) => p.lines.map((l) => ({ ...l, id: p.id })))
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const a = all[i]!, b = all[j]!
+    if (a.id === b.id) continue
+    assert.ok(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h), `labels overlap: ${a.id} / ${b.id}`)
+  }
+  assert.equal((svg.match(/<path d="M /g) || []).length, 5, "no extra connectors")
 })
 
 test("empty labels are skipped; at most 3 data points", () => {
@@ -64,10 +92,11 @@ test("empty labels are skipped; at most 3 data points", () => {
 
 test("6 roles + 3 data points stay inside the graph in both densities", () => {
   for (const density of ["compact", "standard"] as const) {
-    const svg = render({ ...cfg(["BITV-Zertifizierung", "Designsystem für i-Kfz entwickelt", "11 Teilnehmende"], 2), density })
+    const svg = render({ ...cfg(["BITV-Zertifizierung", "Designsystem für i-Kfz entwickelt", "11 Teilnehmende in Nutzertests"], 2), density })
     const h = vbH(svg)
-    const bottoms = [...svg.matchAll(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"/g)].map((m) => Number(m[1]) + Number(m[2]))
-    assert.ok(Math.max(...bottoms) <= h, `${density}: boxes ${Math.max(...bottoms)} inside ${h}`)
+    const bottoms = [...svg.matchAll(/<text[^>]* y="([\d.]+)"/g)].map((m) => Number(m[1]))
+    assert.ok(Math.max(...bottoms) < h, `${density}: text ${Math.max(...bottoms)} inside ${h}`)
+    assert.equal(labelBoxes(svg).length, 3)
   }
 })
 
