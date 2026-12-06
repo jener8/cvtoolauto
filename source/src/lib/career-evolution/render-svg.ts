@@ -20,6 +20,8 @@ import {
 import {
   CAREER_EVOLUTION_CAPABILITY_DEFAULT,
   CAREER_EVOLUTION_CAPABILITY_MAX,
+  CAREER_EVOLUTION_ALIGNMENT_MAX_DETAILS,
+  CAREER_EVOLUTION_DATA_POINT_MAX,
   type CareerEvolutionAlignment,
   type CareerEvolutionCapability,
   type CareerEvolutionConfig,
@@ -520,7 +522,8 @@ function wrapSvg(
 ): string {
   const metrics = dens || careerEvolutionDensityMetrics("compact")
   // A target node (full advertised title + contribution) needs extra room — never clip it.
-  const hasTarget = body.includes('data-ce-target="1"')
+  // Evidence-to-Role supporting details also make cards taller.
+  const hasTarget = body.includes('data-ce-target="1"') || body.includes('data-ce-extra-height="1"')
   const capPx = hasTarget ? metrics.maxHeightPx + TARGET_EXTRA_HEIGHT_PX : metrics.maxHeightPx
   const capMm = hasTarget ? metrics.maxHeightMm + TARGET_EXTRA_HEIGHT_MM : metrics.maxHeightMm
   const h = Math.min(Math.ceil(height), capPx)
@@ -1713,6 +1716,20 @@ function renderSkillsConvergence(ctx: RenderCtx): string {
     }
   })
 
+  // Optional data points (metrics, certifications, projects): own boxes, styled apart.
+  const pointPadY = dens.density === "standard" ? 4 : 3
+  const pointFontBase = Math.max(7, dens.convFont - 0.5)
+  const pointPlans = (ctx.config.convergenceDataPoints || [])
+    .map((p) => ({ ...p, label: safeText(p?.label) }))
+    .filter((p) => p.label)
+    .slice(0, CAREER_EVOLUTION_DATA_POINT_MAX)
+    .map((point) => {
+      const fit = fitConvergenceLabel(point.label, leftInner, pointFontBase, 6.5, 2, { bold: false })
+      const lineStep = fit.fontSize * 1.22
+      const rowH = pointPadY * 2 + fit.lines.length * lineStep + 2
+      return { point, ...fit, lineStep, rowH }
+    })
+
   const targetSource = convergenceTargetLabel(ctx.config)
   const targetFit = fitConvergenceLabel(
     targetSource,
@@ -1731,6 +1748,13 @@ function renderSkillsConvergence(ctx: RenderCtx): string {
   let cursor = startY
   for (const plan of capPlans) {
     ys.push(cursor)
+    cursor += plan.rowH + gap
+  }
+  // A little extra space separates the role boxes from the data-point boxes.
+  const pointYs: number[] = []
+  if (pointPlans.length) cursor += dens.density === "standard" ? 4 : 3
+  for (const plan of pointPlans) {
+    pointYs.push(cursor)
     cursor += plan.rowH + gap
   }
   const totalH = cursor - startY - gap
@@ -1761,6 +1785,25 @@ function renderSkillsConvergence(ctx: RenderCtx): string {
     )
   })
 
+  pointPlans.forEach((plan, i) => {
+    const y = pointYs[i]!
+    const cy = y + plan.rowH / 2
+    let textCursor = y + pointPadY
+    const lineTexts = plan.lines
+      .map((line, lineIndex) => {
+        textCursor += lineIndex === 0 ? plan.fontSize : plan.lineStep
+        return `<text x="${leftX + padX}" y="${textCursor.toFixed(1)}" font-size="${plan.fontSize}" font-weight="500" fill="#2a2a2a" font-family="${CE_SVG_FONT}" xml:space="preserve">${escapeHtmlText(line)}</text>`
+      })
+      .join("")
+    parts.push(
+      `<g data-ce-data-point="${escapeHtmlText(plan.point.id)}"><title>${escapeHtmlText(plan.point.label)}</title><rect x="${leftX + 0.5}" y="${y}" width="${leftW - 1}" height="${plan.rowH}" rx="${dens.rx}" fill="${accentRgba(ctx.accent, 0.04)}" stroke="${escapeHtmlText(ctx.accent)}" stroke-opacity="0.8" stroke-width="0.85" stroke-dasharray="3 2"/>${lineTexts}</g>`,
+    )
+    parts.push(
+      `<path d="M ${leftX + leftW} ${cy} C ${midX} ${cy}, ${midX} ${targetY + targetH / 2}, ${rightX} ${targetY + targetH / 2}" fill="none" stroke="${escapeHtmlText(ctx.accent)}" stroke-width="1" stroke-opacity="0.65" stroke-dasharray="3 2"/>`,
+    )
+  })
+  if (pointPlans.length) parts.unshift(`<g data-ce-extra-height="1"></g>`)
+
   {
     const textX = rightX + rightW / 2
     let textCursor = targetY + (targetH - targetTextBlock) / 2
@@ -1778,7 +1821,7 @@ function renderSkillsConvergence(ctx: RenderCtx): string {
 
   const height = Math.min(
     Math.max(startY + totalH + 12, targetY + targetH + 8),
-    dens.maxHeightPx,
+    pointPlans.length ? dens.maxHeightPx + TARGET_EXTRA_HEIGHT_PX : dens.maxHeightPx,
   )
   return wrapSvg(
     ctx.width,
@@ -1996,6 +2039,13 @@ function renderEvidenceAlignment(ctx: RenderCtx): string {
   const leftMaxChars = Math.max(12, Math.floor(leftW / (dens.alignFontSize * 0.52)))
   const rightMaxChars = Math.max(12, Math.floor(rightW / (dens.alignFontSize * 0.52)))
 
+  // Supporting details: smaller text under the evidence label, one bullet per detail.
+  const detailBase = dens.alignFontSize - 1
+  const detailIndent = 7
+  const detailGap = dens.density === "standard" ? 3 : 2.5
+  const detailInnerW = leftW - 16 - detailIndent
+  let anyDetails = false
+
   display.forEach((row) => {
     const leftLines = wrapLabelLines(row.evidenceLabel, leftMaxChars, maxLines, {
       allowEllipsis: true,
@@ -2006,10 +2056,28 @@ function renderEvidenceAlignment(ctx: RenderCtx): string {
       maxLines,
       { allowEllipsis: true },
     )
-    const lineCount = Math.max(leftLines.length, rightLines.length, 1)
-    const textH = lineCount * dens.alignFontSize * dens.alignLineHeight
+    const details = (row.details || [])
+      .map((d) => d.trim())
+      .filter(Boolean)
+      .slice(0, CAREER_EVOLUTION_ALIGNMENT_MAX_DETAILS)
+    // One size for all details of a row so they read as a set.
+    const fitted = details.map((d) => fitEvidenceNote(d, detailInnerW, detailBase))
+    const detailSize = fitted.length ? Math.min(...fitted.map((f) => f.size)) : detailBase
+    const detailPlans = details.map((d) => fitEvidenceNote(d, detailInnerW, detailBase, detailSize))
+    const detailLineH = detailSize * 1.25
+    const detailsH = detailPlans.length
+      ? detailGap + detailPlans.reduce((n, p) => n + p.lines.length, 0) * detailLineH
+      : 0
+    if (detailPlans.length) anyDetails = true
+
+    const lineH = dens.alignFontSize * dens.alignLineHeight
+    const leftH = leftLines.length * lineH + detailsH
+    const rightH = Math.max(rightLines.length, 1) * lineH
+    const textH = Math.max(leftH, rightH, lineH)
     const rowH = Math.max(dens.alignRowMinH, textH + dens.alignRowPadY * 2)
     const textBase = y + dens.alignRowPadY + dens.alignFontSize
+    // With details the requirement is centred next to its (taller) evidence card.
+    const rightBase = detailPlans.length ? y + (rowH - rightH) / 2 + dens.alignFontSize : textBase
     const midY = y + rowH / 2
 
     const tip = row.evidenceRef
@@ -2031,6 +2099,21 @@ function renderEvidenceAlignment(ctx: RenderCtx): string {
         `<text x="${leftX + 8}" y="${(textBase + i * dens.alignFontSize * dens.alignLineHeight).toFixed(1)}" font-size="${dens.alignFontSize}" fill="#1a1a1a" font-family="${CE_SVG_FONT}">${escapeHtmlText(line)}</text>`,
       )
     })
+    if (detailPlans.length) {
+      // First detail baseline: below the evidence label's last line.
+      let dy = textBase + (leftLines.length - 1) * lineH + detailGap + detailLineH
+      detailPlans.forEach((plan, di) => {
+        parts.push(
+          `<circle cx="${(leftX + 8 + 2).toFixed(1)}" cy="${(dy - detailSize * 0.34).toFixed(1)}" r="${(detailSize * 0.16).toFixed(2)}" fill="${escapeHtmlText(ctx.accent)}" fill-opacity="0.7"/>`,
+        )
+        plan.lines.forEach((line) => {
+          parts.push(
+            `<text data-ce-alignment-detail="${di}" x="${leftX + 8 + detailIndent}" y="${dy.toFixed(1)}" font-size="${detailSize}" fill="#4a4a4a" font-family="${CE_SVG_FONT}">${escapeHtmlText(line)}</text>`,
+          )
+          dy += detailLineH
+        })
+      })
+    }
     // Arrow
     parts.push(
       `<text x="${arrowX + arrowW / 2}" y="${midY + 3}" text-anchor="middle" font-size="${dens.density === "standard" ? 11 : 10}" font-weight="600" fill="${escapeHtmlText(ctx.accent)}" font-family="${CE_SVG_FONT}">→</text>`,
@@ -2041,13 +2124,15 @@ function renderEvidenceAlignment(ctx: RenderCtx): string {
     )
     rightLines.forEach((line, i) => {
       parts.push(
-        `<text x="${rightX + 8}" y="${(textBase + i * dens.alignFontSize * dens.alignLineHeight).toFixed(1)}" font-size="${dens.alignFontSize}" font-weight="600" fill="#1a3a34" font-family="${CE_SVG_FONT}">${escapeHtmlText(line)}</text>`,
+        `<text x="${rightX + 8}" y="${(rightBase + i * dens.alignFontSize * dens.alignLineHeight).toFixed(1)}" font-size="${dens.alignFontSize}" font-weight="600" fill="#1a3a34" font-family="${CE_SVG_FONT}">${escapeHtmlText(line)}</text>`,
       )
     })
     parts.push(`</g>`)
     y += rowH + dens.alignGap
   })
 
-  const h = Math.min(Math.max(y, dens.density === "standard" ? 118 : 100), dens.maxHeightPx)
+  const cap = anyDetails ? dens.maxHeightPx + TARGET_EXTRA_HEIGHT_PX : dens.maxHeightPx
+  const h = Math.min(Math.max(y, dens.density === "standard" ? 118 : 100), cap)
+  if (anyDetails) parts.unshift(`<g data-ce-has-details="1" data-ce-extra-height="1"></g>`)
   return wrapSvg(ctx.width, h, parts.join(""), ctx.alt, "alignment", dens)
 }

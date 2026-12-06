@@ -3171,6 +3171,146 @@
     margin-top: -2px;
   }
 
+  .formatter-career-evolution__data-points {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 0.5px solid #2e2e2e;
+  }
+
+  .formatter-career-evolution__details {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0 0 10px;
+  }
+
+  .formatter-career-evolution__detail-heading {
+    margin: 2px 0 0;
+    font-size: 11px;
+    font-weight: 600;
+    color: #f0eeea;
+  }
+
+  .formatter-career-evolution__detail-cards,
+  .formatter-career-evolution__detail-review ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .formatter-career-evolution__detail-card,
+  .formatter-career-evolution__detail-review-item {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px;
+    border: 0.5px solid #3a3a3a;
+    border-radius: 6px;
+    background: #242424;
+    min-width: 0;
+  }
+
+  .formatter-career-evolution__detail-evidence {
+    font-size: 11px;
+    color: #e8e6e1;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .formatter-career-evolution__detail-requirement {
+    font-size: 11px;
+    font-weight: 600;
+    color: #7ecece;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .formatter-career-evolution__detail-card .formatter-career-evolution__alignment-arrow {
+    padding-top: 0;
+  }
+
+  .formatter-career-evolution__detail-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding-left: 4px;
+  }
+
+  .formatter-career-evolution__detail-dot {
+    color: #7ecece;
+    font-size: 11px;
+    line-height: 28px;
+  }
+
+  .formatter-career-evolution__detail-remove {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 28px;
+    border-radius: 4px;
+    color: #9a9892;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .formatter-career-evolution__detail-remove:hover,
+  .formatter-career-evolution__detail-remove:focus-visible {
+    color: #f0a0a0;
+    background: #2e2e2e;
+  }
+
+  .formatter-career-evolution__detail-warn {
+    margin: 2px 0 0;
+    font-size: 10px;
+    color: #e0c080;
+  }
+
+  .formatter-career-evolution__detail-add {
+    align-self: flex-start;
+    gap: 4px;
+  }
+
+  .formatter-career-evolution__detail-review {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border: 0.5px solid #6a5a30;
+    border-radius: 6px;
+    background: #2a2618;
+    font-size: 11px;
+    color: #e8e6e1;
+  }
+
+  .formatter-career-evolution__detail-review-list {
+    margin: 0;
+    padding-left: 1.1rem !important;
+    list-style: disc !important;
+    gap: 2px !important;
+  }
+
+  .formatter-career-evolution__detail-review-target {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 10px;
+    color: #9a9892;
+  }
+
+  .formatter-career-evolution__detail-review-actions {
+    display: flex;
+    gap: 6px;
+  }
+
   .formatter-career-evolution__alignment-empty {
     display: flex;
     flex-direction: column;

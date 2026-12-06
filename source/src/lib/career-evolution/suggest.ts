@@ -27,6 +27,11 @@ import {
   splitCareerEvolutionDateRange,
 } from "@/lib/career-evolution/date-format"
 import { serializeCareerEvolutionAlignmentText } from "@/lib/career-evolution/alignment-text"
+import {
+  carryOverAlignmentDetails,
+  currentAlignmentPairs,
+  serializeAlignmentsKeepingTitle,
+} from "@/lib/career-evolution/alignment-details"
 import { serializeCareerEvolutionText } from "@/lib/career-evolution/text-syntax"
 import { recommendCareerEvolutionLayout } from "@/lib/career-evolution/layout-catalog"
 import {
@@ -625,6 +630,45 @@ export function buildCareerEvolutionSuggestion(
 }
 
 /**
+ * Regenerated pairs replace the old ones — keep the user's supporting details:
+ * same evidence → carried along; replaced evidence → queued for the user's review.
+ */
+export function withCarriedAlignmentDetails(
+  previous: CareerEvolutionConfig | null | undefined,
+  next: CareerEvolutionConfig,
+): CareerEvolutionConfig {
+  if (!previous) return next
+  const prevPairs = currentAlignmentPairs(previous)
+  const hasDetails = prevPairs.some((a) => (a.details || []).some((d) => d.trim()))
+  if (!hasDetails && !(previous.alignmentDetailReview || []).length) return next
+  const { alignments, review } = carryOverAlignmentDetails(
+    prevPairs,
+    currentAlignmentPairs(next),
+    previous.alignmentDetailReview,
+  )
+  return {
+    ...next,
+    alignments,
+    alignmentSourceText: alignments.length
+      ? serializeAlignmentsKeepingTitle(alignments, next.alignmentSourceText)
+      : next.alignmentSourceText,
+    alignmentDetailReview: review.length ? review : undefined,
+  }
+}
+
+/** User-entered extras that regeneration must keep: alignment details + convergence data points. */
+export function withCarriedUserExtras(
+  previous: CareerEvolutionConfig | null | undefined,
+  next: CareerEvolutionConfig,
+): CareerEvolutionConfig {
+  const carried = withCarriedAlignmentDetails(previous, next)
+  const points = next.convergenceDataPoints?.length
+    ? next.convergenceDataPoints
+    : previous?.convergenceDataPoints
+  return points?.length ? { ...carried, convergenceDataPoints: points } : carried
+}
+
+/**
  * Merge a freshly generated suggestion with any existing per-CV preference.
  * - Empty / presentation-only state → apply suggestion immediately (no accept step).
  * - Respects explicit userDisabled (never silently re-enables).
@@ -633,8 +677,9 @@ export function buildCareerEvolutionSuggestion(
  */
 export function mergeCareerEvolutionOnRegenerate(
   previous: CareerEvolutionConfig | null | undefined,
-  next: CareerEvolutionConfig,
+  nextRaw: CareerEvolutionConfig,
 ): CareerEvolutionConfig {
+  let next = withCarriedUserExtras(previous, nextRaw)
   if (!previous || !hasMeaningfulCareerEvolutionNarrative(previous)) {
     if (previous?.userDisabled === true) {
       return {
@@ -703,8 +748,9 @@ export function mergeCareerEvolutionOnRegenerate(
 export function acceptPendingCareerEvolution(
   current: CareerEvolutionConfig,
 ): CareerEvolutionConfig {
-  const pending = current.pendingSuggestion
-  if (!pending) return current
+  const pendingRaw = current.pendingSuggestion
+  if (!pendingRaw) return current
+  const pending = withCarriedUserExtras(current, pendingRaw)
   const enable =
     current.userDisabled === true
       ? false
@@ -761,7 +807,10 @@ export function careerEvolutionTextAlternative(
         String(a.requirementLabel ?? "").trim(),
     )
     for (const a of pairs.slice(0, 4)) {
-      lines.push(`- ${a.evidenceLabel} → ${a.requirementLabel}`)
+      const details = (a.details || []).filter((d) => d.trim())
+      lines.push(
+        `- ${a.evidenceLabel}${details.length ? ` (${details.join("; ")})` : ""} → ${a.requirementLabel}`,
+      )
     }
     if (pairs.length === 0) {
       lines.push(
@@ -797,6 +846,11 @@ export function careerEvolutionTextAlternative(
     lines.push(`- ${targetNodeKicker(language)}: ${target.title}${employer}`)
     if (target.connectionLabel) lines.push(`  ${target.connectionLabel}`)
     if (target.contribution) lines.push(`  ${target.contribution}`)
+  }
+  const dataPoints = (config.convergenceDataPoints || []).map((p) => p.label.trim()).filter(Boolean)
+  if (config.layout === "convergence" && dataPoints.length) {
+    lines.push(language === "de" ? "Weitere Belege:" : "Further evidence:")
+    for (const p of dataPoints) lines.push(`- ${p}`)
   }
   const approvedLinks = config.connections.filter((c) => c.approved)
   if (approvedLinks.length) {

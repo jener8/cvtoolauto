@@ -90,6 +90,16 @@ export const CAREER_EVOLUTION_CAPABILITY_MIN = 2
 export const CAREER_EVOLUTION_CAPABILITY_MAX = 6
 export const CAREER_EVOLUTION_CAPABILITY_DEFAULT = 4
 
+/**
+ * Optional Skills Convergence data point (metric, certification, project) shown as its
+ * own box that also flows into the target. Entered by the user; never generated.
+ */
+export type CareerEvolutionDataPoint = {
+  id: string
+  label: string
+}
+export const CAREER_EVOLUTION_DATA_POINT_MAX = 3
+
 /** Match strength for an evidence → requirement pair. */
 export type CareerEvolutionAlignmentMatch = "direct" | "transferable"
 
@@ -103,6 +113,28 @@ export type CareerEvolutionAlignment = {
   /** How the evidence relates to the requirement — never claim “met” without proof. */
   matchType?: CareerEvolutionAlignmentMatch
   approved: boolean
+  /**
+   * Optional supporting details (max 2): a verified metric, certification or concrete
+   * detail, entered by the user. Shown in smaller text under the evidence label.
+   * Text form: indented “+ detail” lines under the pair.
+   */
+  details?: string[]
+}
+
+/** Max supporting details per Evidence-to-Role pair. */
+export const CAREER_EVOLUTION_ALIGNMENT_MAX_DETAILS = 2
+
+/**
+ * Supporting details from a pair that regeneration replaced. They are never carried
+ * over silently — the user reviews them first (carry over to a pair, or discard).
+ */
+export type CareerEvolutionAlignmentDetailReview = {
+  id: string
+  details: string[]
+  fromEvidence: string
+  fromRequirement: string
+  /** New pair that looks like the closest match (pre-selected in the review). */
+  suggestedAlignmentId?: string
 }
 
 /**
@@ -185,6 +217,10 @@ export type CareerEvolutionConfig = {
    * Authoritative structured form of `alignmentSourceText` (not TRACK milestones).
    */
   alignments?: CareerEvolutionAlignment[]
+  /** Optional extra boxes for Skills Convergence (max 3), styled apart from the role boxes. */
+  convergenceDataPoints?: CareerEvolutionDataPoint[]
+  /** Details from replaced pairs waiting for the user's review after regeneration. */
+  alignmentDetailReview?: CareerEvolutionAlignmentDetailReview[]
   /**
    * Automatic Evidence-to-Role population state for the linked vacancy
    * (persisted so rerenders / refreshes do not regenerate).

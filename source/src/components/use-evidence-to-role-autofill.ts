@@ -8,6 +8,7 @@ import {
   normalizeCareerEvolutionConfig,
   resolveCareerEvolutionConfig,
   vacancyKeyFor,
+  withCarriedAlignmentDetails,
   type CareerEvolutionConfig,
 } from "@/lib/career-evolution"
 import { generateAlignmentPairsForCv } from "@/components/career-evolution-alignment-generate"
@@ -102,15 +103,23 @@ export function useEvidenceToRoleAutoFill<T extends ContactInfoLike>(input: {
           (current.alignmentSourceText || "").trim() === current.alignmentAuto.generatedText.trim())
       if (!replaceable) return
 
-      const next: CareerEvolutionConfig = result.ok
-        ? {
+      const carried = result.ok
+        ? withCarriedAlignmentDetails(current, {
             ...current,
             alignments: result.alignments,
             alignmentSourceText: result.text,
+          })
+        : current
+      const next: CareerEvolutionConfig = result.ok
+        ? {
+            ...current,
+            alignments: carried.alignments,
+            alignmentSourceText: carried.alignmentSourceText,
+            alignmentDetailReview: carried.alignmentDetailReview,
             alignmentAuto: {
               vacancyKey: key,
               status: "done",
-              generatedText: result.text,
+              generatedText: carried.alignmentSourceText || result.text,
               source: result.source,
               at: Date.now(),
             },

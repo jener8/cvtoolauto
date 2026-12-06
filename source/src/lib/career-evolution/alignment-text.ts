@@ -4,9 +4,11 @@
  * ALIGNMENT: Evidence-to-Role
  *
  * - Verified evidence | Target job requirement
+ *   + Optional supporting detail (max 2 per pair)
  */
 
 import {
+  CAREER_EVOLUTION_ALIGNMENT_MAX_DETAILS,
   emptyCareerEvolutionConfig,
   newCareerEvolutionId,
   type CareerEvolutionAlignment,
@@ -25,6 +27,23 @@ const ALIGNMENT_HEADER_RE = /^ALIGNMENT:\s*(.*)$/i
 const BULLET_PREFIX_RE = /^[-•*–—]\s+/
 /** evidence | requirement — pipe required */
 const PAIR_RE = /^(.+?)\s*\|\s*(.+)$/
+/** Supporting detail under the preceding pair: “  + 11 Teilnehmende” */
+const DETAIL_RE = /^\+\s*(.*)$/
+/** Details longer than this still render (wrapped), but the editor suggests shortening. */
+export const ALIGNMENT_DETAIL_SOFT_MAX_CHARS = 48
+
+export function cleanAlignmentDetail(raw: string): string {
+  return raw.replace(/\|/g, "/").replace(/\s+/g, " ").trim()
+}
+
+/** Title from the “ALIGNMENT: …” header (defaults to Evidence-to-Role). */
+export function alignmentHeaderTitle(raw: string | undefined): string {
+  for (const line of normalizeAlignmentSourceText(raw || "").split("\n")) {
+    const m = line.trim().match(ALIGNMENT_HEADER_RE)
+    if (m) return (m[1] || "").trim() || "Evidence-to-Role"
+  }
+  return "Evidence-to-Role"
+}
 
 export function normalizeAlignmentSourceText(raw: string): string {
   return raw
@@ -47,6 +66,10 @@ export function serializeCareerEvolutionAlignmentText(
   )
   for (const a of rows) {
     lines.push(`- ${a.evidenceLabel.trim()} | ${a.requirementLabel.trim()}`)
+    for (const d of (a.details || []).slice(0, CAREER_EVOLUTION_ALIGNMENT_MAX_DETAILS)) {
+      const detail = cleanAlignmentDetail(d)
+      if (detail) lines.push(`  + ${detail}`)
+    }
   }
   return `${lines.join("\n").trim()}\n`
 }
@@ -73,6 +96,8 @@ export function parseCareerEvolutionAlignmentText(
   let sawHeader = false
   let headerTitle = "Evidence-to-Role"
   let pairIndex = 0
+  /** Pair that “+ detail” lines attach to (the pair line directly above). */
+  let currentPair: CareerEvolutionAlignment | null = null
 
   for (let i = 0; i < lines.length; i++) {
     const lineNum = i + 1
@@ -86,6 +111,33 @@ export function parseCareerEvolutionAlignmentText(
       )
       continue
     }
+
+    const detail = line.match(DETAIL_RE)
+    if (detail) {
+      const text = cleanAlignmentDetail(detail[1] || "")
+      if (!currentPair) {
+        errors.push(
+          `Line ${lineNum}: a supporting detail (“+ …”) must follow an “- evidence | requirement” line.`,
+        )
+        continue
+      }
+      if (!text) continue
+      const list = currentPair.details || (currentPair.details = [])
+      if (list.length >= CAREER_EVOLUTION_ALIGNMENT_MAX_DETAILS) {
+        warnings.push(
+          `Line ${lineNum}: only ${CAREER_EVOLUTION_ALIGNMENT_MAX_DETAILS} supporting details per pair are shown — “${text.slice(0, 40)}” is ignored.`,
+        )
+        continue
+      }
+      if (text.length > ALIGNMENT_DETAIL_SOFT_MAX_CHARS) {
+        warnings.push(
+          `Line ${lineNum}: keep supporting details short (max ~${ALIGNMENT_DETAIL_SOFT_MAX_CHARS} characters) so they stay readable on the card.`,
+        )
+      }
+      list.push(text)
+      continue
+    }
+    currentPair = null
 
     const header = line.match(ALIGNMENT_HEADER_RE)
     if (header) {
@@ -121,14 +173,17 @@ export function parseCareerEvolutionAlignmentText(
     }
 
     const prev = baseAlignments?.[pairIndex]
-    alignments.push({
+    // Details come only from the text (“+ …” lines) — the text is the source of truth.
+    const row: CareerEvolutionAlignment = {
       id: prev?.id || newCareerEvolutionId("al"),
       evidenceLabel,
       requirementLabel,
       evidenceRef: prev?.evidenceRef,
       matchType: prev?.matchType,
       approved: prev?.approved !== false,
-    })
+    }
+    alignments.push(row)
+    currentPair = row
     pairIndex += 1
   }
 
