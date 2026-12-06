@@ -3171,6 +3171,29 @@
     margin-top: -2px;
   }
 
+  .formatter-career-evolution__data-point {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    list-style: none;
+  }
+
+  .formatter-career-evolution__data-point-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: #9a9892;
+    padding-left: 2px;
+  }
+
+  .formatter-career-evolution__data-point-line select {
+    flex: 1;
+    min-width: 0;
+    height: 26px;
+    font-size: 11px;
+  }
+
   .formatter-career-evolution__data-points {
     display: flex;
     flex-direction: column;

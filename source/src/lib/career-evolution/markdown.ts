@@ -309,7 +309,12 @@ export function normalizeCareerEvolutionConfig(
           if (!raw || typeof raw !== "object") return null
           const p = raw as Record<string, unknown>
           // Keep empty labels while the user is typing; the renderer skips them.
-          return { id: asString(p.id).trim() || newCareerEvolutionId("dp"), label: asString(p.label).replace(/\s+/g, " ") }
+          const capabilityId = asString(p.capabilityId).trim()
+          return {
+            id: asString(p.id).trim() || newCareerEvolutionId("dp"),
+            label: asString(p.label).replace(/\s+/g, " "),
+            ...(capabilityId ? { capabilityId } : {}),
+          }
         })
         .filter(Boolean)
         .slice(0, CAREER_EVOLUTION_DATA_POINT_MAX) as Array<{ id: string; label: string }>

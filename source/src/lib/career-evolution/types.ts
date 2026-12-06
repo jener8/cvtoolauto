@@ -97,6 +97,8 @@ export const CAREER_EVOLUTION_CAPABILITY_DEFAULT = 4
 export type CareerEvolutionDataPoint = {
   id: string
   label: string
+  /** Role box (capability id) whose line the marker sits on; automatic when unset. */
+  capabilityId?: string
 }
 export const CAREER_EVOLUTION_DATA_POINT_MAX = 3
 

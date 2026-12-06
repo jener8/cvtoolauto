@@ -68,8 +68,13 @@ function DetailInput({
   const commit = () => {
     const next = draft.replace(/\s+/g, " ").trim()
     if (next === value) return
-    if (!next) onRemove()
-    else onCommit(next)
+    // An emptied existing detail is removed; a new, still-empty row stays open
+    // (focus can leave it on its own inside the sidebar popover).
+    if (!next) {
+      if (value) onRemove()
+      return
+    }
+    onCommit(next)
   }
   return (
     <div className="formatter-career-evolution__detail-row">

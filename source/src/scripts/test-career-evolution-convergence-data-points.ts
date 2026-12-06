@@ -119,4 +119,31 @@ test("text alternative lists the data points", () => {
   assert.match(alt, /Weitere Belege:\n- BITV-Zertifizierung/)
 })
 
+test("a data point can be assigned to a specific line", () => {
+  const base = cfg()
+  const withLine = (points: Array<{ label: string; capabilityId?: string }>) =>
+    normalizeCareerEvolutionConfig({ ...base, convergenceDataPoints: points.map((p, i) => ({ id: `dp-${i}`, ...p })) })
+  // ring y stays close to the start of the assigned connector (markers sit early on the line)
+  const svgFor = (capabilityId: string) => render(withLine([{ label: "BITV", capabilityId }]))
+  const capY = (svg: string, id: string) => {
+    const m = svg.match(new RegExp(`data-ce-capability="${id}"><title>[^<]*</title><rect x="[\\d.]+" y="([\\d.]+)" width="[\\d.]+" height="([\\d.]+)"`))!
+    return Number(m[1]) + Number(m[2]) / 2
+  }
+  for (const id of ["cap-0", "cap-1", "cap-2", "cap-3"]) {
+    const svg = svgFor(id)
+    const ring = labelBoxes(svg)[0]!.ring
+    const distances = ["cap-0", "cap-1", "cap-2", "cap-3"].map((c) => Math.abs(capY(svg, c) - ring.y))
+    assert.equal(distances.indexOf(Math.min(...distances)), Number(id.slice(-1)), `${id}: marker on its line`)
+  }
+  // two on the same line: both drawn, apart
+  const two = labelBoxes(render(withLine([{ label: "BITV", capabilityId: "cap-1" }, { label: "11 Teilnehmende", capabilityId: "cap-1" }])))
+  assert.equal(two.length, 2)
+  assert.ok(Math.hypot(two[0]!.ring.x - two[1]!.ring.x, two[0]!.ring.y - two[1]!.ring.y) > 10)
+  // unknown line (role deleted) → automatic placement, still drawn
+  assert.equal(labelBoxes(render(withLine([{ label: "BITV", capabilityId: "gone" }]))).length, 1)
+  // the assignment is saved
+  const reopened = normalizeCareerEvolutionConfig(JSON.parse(JSON.stringify(withLine([{ label: "BITV", capabilityId: "cap-2" }]))))
+  assert.equal(reopened.convergenceDataPoints![0]!.capabilityId, "cap-2")
+})
+
 console.log(`\n${passed} passed`)
