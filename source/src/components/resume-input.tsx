@@ -261,6 +261,8 @@ ${resumeText || "[Lebenslauf-Informationen hier einfügen]"}`;
 }
 
 interface ResumeInputProps {
+  /** Optional panel shown at the top of the editor sidebar (e.g. How your training was applied). */
+  trainingPanel?: ReactNode;
   initialVersion?: {
     resumeText: string;
     profileImage: string | null;
@@ -308,6 +310,7 @@ interface ResumeInputProps {
 }
 
 export default function ResumeInput({
+  trainingPanel,
   initialVersion,
   onSave,
   onResumeUpdate,
@@ -1320,6 +1323,7 @@ PROFIL
       translatingToLanguage={translatingToLanguage}
       languageError={languageError}
       onLanguageChange={handleLanguageChange}
+      trainingPanel={trainingPanel}
       profilePhoto={profilePhoto}
       profilePhotoBorder={profilePhotoBorder}
       setProfilePhotoBorder={setProfilePhotoBorder}

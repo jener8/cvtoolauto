@@ -95,6 +95,7 @@ export const SECTION_EMPTY_STATES: Record<SectionEmptyStateId, SectionEmptyState
 export const SECTION_PAGE_H1: Record<string, string> = {
   careerBrain: "Your story",
   careerProfile: "Career Profile",
+  trainCvWriter: "Train my CV Writer",
   documents: "Documents",
   coverLetters: "Your cover letters",
   applications: "Your job search",

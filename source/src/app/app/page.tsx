@@ -203,6 +203,9 @@ import { resolveResumeForJob } from "@/lib/resolve-application-resume"
 import { inferCoverLetterIdsFromPatterns } from "@/lib/data-integrity/cover-letter-links"
 import { repairApplicationResumeLinks } from "@/lib/repair-application-resume-links"
 import { extractCvFileWithDiagnostics } from "@/lib/extract-document-text"
+import { saveTrainingReport } from "@/lib/cv-training/report-storage"
+import { TrainingAppliedPanel } from "@/components/train-cv-writer/training-applied-panel"
+import { TrainCvWriterPage } from "@/components/train-cv-writer/train-cv-writer-page"
 import { prepareImportedCvText, existingCvShouldBlockSilentOverwrite } from "@/lib/prepare-imported-cv"
 import { validateAndRepairImportedCv } from "@/lib/import-cv-structure"
 import {
@@ -268,6 +271,7 @@ type AppView =
   | "opportunities"
   | "careerBrain"
   | "careerProfile"
+  | "trainCvWriter"
   | "roleMatches"
   | "liveJobs"
   | "scenarioLab"
@@ -4640,6 +4644,7 @@ export default function Home() {
 
     try {
       const saved = await commitResumeSnapshot(snapshot, { mode: "snapshot" })
+      if (payload.trainingReport) saveTrainingReport(saved.id, payload.trainingReport)
       console.info("[application-flow] Resume saved", {
         wizard_session_id: wizardSessionId,
         application_id: applicationId,
@@ -5528,6 +5533,7 @@ export default function Home() {
       view === "opportunities" ||
       view === "careerBrain" ||
       view === "careerProfile" ||
+      view === "trainCvWriter" ||
       view === "roleMatches" ||
       view === "liveJobs" ||
       view === "scenarioLab" ||
@@ -5610,12 +5616,14 @@ export default function Home() {
             userEmail={userEmail}
           />
         ) : null}
+        {view === "trainCvWriter" ? <TrainCvWriterPage versions={versions} jobApplications={jobApplications} /> : null}
         {view === "careerProfile" ? (
           <CareerProfilePage
             strategicProfile={strategicProfile}
             onNavigateCareerBrain={() => handleWorkspaceNavigate("careerBrain")}
             onNavigateRoleStrategy={() => handleWorkspaceNavigate("roleMatches")}
             onNavigateDiscoverJobs={() => handleWorkspaceNavigate("liveJobs")}
+            onNavigateTrainCvWriter={() => handleWorkspaceNavigate("trainCvWriter")}
           />
         ) : null}
         {view === "roleMatches" ? (
@@ -5948,6 +5956,7 @@ export default function Home() {
               leftSlot={
                 <ResumeInput
                   key={currentVersion?.id || "new-resume"}
+                  trainingPanel={<TrainingAppliedPanel versionId={currentVersion?.id} />}
                   initialVersion={(() => {
                     const currentFolder = folders.find((f) => f.id === currentFolderId)
                     const folderProfileImage = currentFolder?.profileImage || null

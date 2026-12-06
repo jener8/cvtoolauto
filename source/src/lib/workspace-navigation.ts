@@ -9,6 +9,7 @@ import {
   IconListCheck,
   IconMap2,
   IconRobot,
+  IconSchool,
   IconSearch,
   IconTestPipe,
   IconTrendingUp,
@@ -23,6 +24,7 @@ export type WorkspaceNavId =
   | "careerHome"
   | "careerProfile"
   | "careerBrain"
+  | "trainCvWriter"
   | "roleMatches"
   | "liveJobs"
   | "applications"
@@ -77,6 +79,13 @@ export const WORKSPACE_NAV_ITEMS: WorkspaceNavItem[] = [
     label: "My story",
     subtext: "Experience, skills, journey",
     icon: IconUserHeart,
+    group: "whereIAmNow",
+  },
+  {
+    id: "trainCvWriter",
+    label: "Train my CV Writer",
+    subtext: "Teach it how you write",
+    icon: IconSchool,
     group: "whereIAmNow",
   },
   {
@@ -174,6 +183,7 @@ export type AppSectionView =
   | "dashboard"
   | "careerProfile"
   | "careerBrain"
+  | "trainCvWriter"
   | "roleMatches"
   | "liveJobs"
   | "statistics"
@@ -213,6 +223,8 @@ export function workspaceNavFromView(view: AppSectionView): WorkspaceNavId {
       return "careerProfile"
     case "careerBrain":
       return "careerBrain"
+    case "trainCvWriter":
+      return "trainCvWriter"
     case "roleMatches":
       return "roleMatches"
     case "liveJobs":
@@ -247,6 +259,8 @@ export function viewFromWorkspaceNav(id: WorkspaceNavId): AppSectionView {
       return "careerProfile"
     case "careerBrain":
       return "careerBrain"
+    case "trainCvWriter":
+      return "trainCvWriter"
     case "roleMatches":
       return "roleMatches"
     case "liveJobs":

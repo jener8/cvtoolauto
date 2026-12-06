@@ -11,6 +11,7 @@ export const RESTORABLE_APP_VIEWS = [
   "opportunities",
   "careerBrain",
   "careerProfile",
+  "trainCvWriter",
   "roleMatches",
   "liveJobs",
   "scenarioLab",

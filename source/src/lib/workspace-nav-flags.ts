@@ -20,6 +20,7 @@ export const DEFAULT_WORKSPACE_LANDING_VIEW: AppSectionView = "dashboard"
 export const ENABLED_WORKSPACE_NAV_IDS: ReadonlySet<WorkspaceNavId> = new Set([
   "applications",
   "careerProfile", // Career Profile — prefs, direction, Automate settings
+  "trainCvWriter", // Train my CV Writer — personal CV-writing training
   "careerBrain", // My story — strategic-profile feeds CV / cover letter / app flow
   "roleMatches", // Role Strategy — career directions from story + CV
   "liveJobs", // Discover Jobs — live vacancies → applications / CV

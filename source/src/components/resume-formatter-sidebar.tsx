@@ -122,6 +122,8 @@ type ResumeFormatterSidebarProps = {
   isTranslatingLanguage?: boolean
   translatingToLanguage?: "en" | "de" | null
   languageError?: string | null
+  /** Optional panel at the top of the Edit tab (How your training was applied). */
+  trainingPanel?: ReactNode
   onLanguageChange?: (language: "en" | "de") => void
   profilePhoto: string | null
   profilePhotoBorder: boolean
@@ -177,6 +179,7 @@ export function ResumeFormatterSidebar(props: ResumeFormatterSidebarProps) {
     isTranslatingLanguage = false,
     translatingToLanguage = null,
     languageError = null,
+    trainingPanel,
     onLanguageChange,
     profilePhoto,
     profilePhotoBorder,
@@ -339,6 +342,7 @@ export function ResumeFormatterSidebar(props: ResumeFormatterSidebarProps) {
 
       {activeTab === "edit" ? (
         <div className="formatter-sidebar__scroll">
+          {trainingPanel}
           <FormatterSidebarGroup label="Profile">
             <FormatterSidebarRow
               icon={UserCircle}

@@ -20,6 +20,8 @@ import {
   type EvidenceTableLayout,
 } from "@/lib/evidence-assessment"
 import { COMBINED_PROMPT } from "@/lib/tailored-cv-prompt"
+import { prepareTrainingForGeneration } from "@/lib/cv-training/apply"
+import type { TrainingAppliedReport } from "@/lib/cv-training/types"
 
 function applyFactualValidation(
   sourceCv: string,
@@ -74,6 +76,10 @@ export type GenerateTailoredCvInput = {
   /** User-reviewed evidence rows for Selected Evidence table. */
   approvedEvidence?: EvidenceAssessmentRow[] | null
   evidenceTableLayout?: EvidenceTableLayout
+  /** Optional instructions for this application only (Train my CV Writer). */
+  applicationInstructions?: string
+  /** Default true — apply the signed-in user's approved CV-writer training. */
+  useTraining?: boolean
 }
 
 export type GenerateTailoredCvResult = {
@@ -91,6 +97,8 @@ export type GenerateTailoredCvResult = {
   parseDiagnostics?: CvParseDiagnostics
   sectionValidation?: CvSectionValidation
   restoredSections?: Array<"experience" | "education">
+  /** "How your training was applied" — shown in the UI, never part of the exported CV. */
+  trainingReport?: TrainingAppliedReport
 }
 
 const LOG_TAG = "generate-tailored-cv"
@@ -123,10 +131,25 @@ export async function generateTailoredCv(
         })
       : ""
 
+  const training =
+    input.useTraining === false || !jobDescription || !cvContent
+      ? null
+      : await prepareTrainingForGeneration({
+          jobDescription,
+          cvContent,
+          userInstructions: input.applicationInstructions,
+        })
+  // Verified evidence from training counts as factual source during validation.
+  const factualSource = training?.evidenceSourceText
+    ? `${cvContent}${training.evidenceSourceText}`
+    : cvContent
+  const trainingReport = training?.report
+
   const prompt = COMBINED_PROMPT(jobDescription, cvContent, outputLanguage, {
     strategicProfile: input.strategicProfile,
     approvedEvidence,
     evidenceTableLayout,
+    trainingBlock: training?.promptBlock ?? "",
   })
 
   if (!jobDescription || !cvContent) {
@@ -199,7 +222,7 @@ export async function generateTailoredCv(
         cvText = retryResult.text
         diagnostics = retryResult.diagnostics
         const sanitized = applyEvidenceTable(
-          applyFactualValidation(cvContent, jobDescription, cvText),
+          applyFactualValidation(factualSource, jobDescription, cvText),
           evidenceTableMarkdown,
         )
         const finalized = finalizeTailoredCv({ sourceCv: cvContent, generatedCv: sanitized })
@@ -209,6 +232,7 @@ export async function generateTailoredCv(
           attempts: gen.attempts + (retryParse.attempts ?? 0),
           sectionValidation: finalized.validation,
           restoredSections: finalized.restoredSections,
+          trainingReport,
         }
       }
       console.warn(`[${LOG_TAG}] Format retry still invalid`, retryResult.diagnostics)
@@ -235,7 +259,7 @@ export async function generateTailoredCv(
   }
 
   const sanitizedCv = applyEvidenceTable(
-    applyFactualValidation(cvContent, jobDescription, cvText),
+    applyFactualValidation(factualSource, jobDescription, cvText),
     evidenceTableMarkdown,
   )
   let finalized = finalizeTailoredCv({ sourceCv: cvContent, generatedCv: sanitizedCv })
@@ -280,6 +304,7 @@ export async function generateTailoredCv(
     attempts: gen.attempts,
     sectionValidation: finalized.validation,
     restoredSections: finalized.restoredSections,
+    trainingReport,
   }
 }
 
