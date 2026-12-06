@@ -784,6 +784,14 @@ export function CareerEvolutionPanel({
   const updateDataPoint = (id: string, label: string) =>
     persistDataPoints(dataPoints.map((p) => (p.id === id ? { ...p, label } : p)))
   const removeDataPoint = (id: string) => persistDataPoints(dataPoints.filter((p) => p.id !== id))
+  const setDataPointLine = (id: string, capabilityId: string | undefined) =>
+    persistDataPoints(
+      dataPoints.map((p) => {
+        if (p.id !== id) return p
+        const { capabilityId: _old, ...rest } = p
+        return capabilityId ? { ...rest, capabilityId } : rest
+      }),
+    )
 
   const runSuggestCapabilities = () => {
     setStatus(null)
@@ -1771,14 +1779,17 @@ export function CareerEvolutionPanel({
             {dataPoints.length > 0 ? (
               <ul className="formatter-career-evolution__capabilities" aria-label={language === "de" ? "Weitere Belege" : "Further evidence"}>
                 {dataPoints.map((point, index) => (
-                  <li key={point.id} className="formatter-career-evolution__capability">
+                  <li key={point.id} className="formatter-career-evolution__data-point">
+                   <div className="formatter-career-evolution__capability">
                     <FormatterDarkInput
                       value={point.label}
                       autoFocus={focusDataPointId === point.id}
                       onChange={(e) => updateDataPoint(point.id, e.target.value)}
                       onBlur={() => {
+                        // Never delete on blur: the sidebar popover can move focus right
+                        // after “Beleg hinzufügen”, which made new rows vanish. Empty rows
+                        // are not drawn; the bin icon removes a row.
                         if (focusDataPointId === point.id) setFocusDataPointId(null)
-                        if (!point.label.trim()) removeDataPoint(point.id)
                       }}
                       maxLength={70}
                       aria-label={`${language === "de" ? "Beleg" : "Data point"} ${index + 1}`}
@@ -1794,6 +1805,30 @@ export function CareerEvolutionPanel({
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden />
                     </button>
+                   </div>
+                    <label className="formatter-career-evolution__data-point-line">
+                      <span>{language === "de" ? "Auf Linie von" : "On the line from"}</span>
+                      <select
+                        className="formatter-dark-input"
+                        value={
+                          point.capabilityId && editableCapabilities.some((c) => c.id === point.capabilityId)
+                            ? point.capabilityId
+                            : ""
+                        }
+                        onChange={(e) => setDataPointLine(point.id, e.target.value || undefined)}
+                        aria-label={`${language === "de" ? "Linie für" : "Line for"} ${point.label || (language === "de" ? "Beleg" : "data point")} ${index + 1}`}
+                        data-ce-data-point-line
+                      >
+                        <option value="">{language === "de" ? "Automatisch" : "Automatic"}</option>
+                        {editableCapabilities
+                          .filter((c) => String(c.label ?? "").trim())
+                          .map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.label}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
                   </li>
                 ))}
               </ul>

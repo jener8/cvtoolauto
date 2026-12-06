@@ -1799,15 +1799,28 @@ function renderSkillsConvergence(ctx: RenderCtx): string {
   const maxX = rightX - 4
   // Regular-weight Inter at small sizes: ~0.6em per glyph (conservative, also for print).
   const textWidth = (line: string, size: number) => line.length * size * 0.6
+  const perLine = new Map<number, number>()
   pointRaw.forEach((point, i) => {
-    // Spread markers over the connectors (e.g. 3 points on 4 roles → roles 1, 3, 4).
-    const capIndex = Math.min(
-      capPlans.length - 1,
-      Math.max(0, Math.round(((i + 0.5) * capPlans.length) / pointRaw.length - 0.5)),
-    )
+    // The line the user picked; otherwise spread over the connectors
+    // (e.g. 3 points on 4 roles → roles 1, 3, 4).
+    const assigned = point.capabilityId
+      ? capPlans.findIndex((p) => p.cap.id === point.capabilityId)
+      : -1
+    const capIndex =
+      assigned >= 0
+        ? assigned
+        : Math.min(
+            capPlans.length - 1,
+            Math.max(0, Math.round(((i + 0.5) * capPlans.length) / pointRaw.length - 0.5)),
+          )
+    // Several markers on one line: start each at a different spot along it.
+    const nthOnLine = perLine.get(capIndex) ?? 0
+    perLine.set(capIndex, nthOnLine + 1)
     const cy0 = ys[capIndex]! + capPlans[capIndex]!.rowH / 2
     const upper = cy0 <= ty
-    const ts = [[0.12, 0.22, 0.32, 0.42], [0.22, 0.32, 0.12, 0.42], [0.32, 0.12, 0.22, 0.42]][i % 3]!
+    const ts = [[0.12, 0.22, 0.32, 0.42], [0.22, 0.32, 0.12, 0.42], [0.32, 0.12, 0.22, 0.42]][
+      (i + nthOnLine) % 3
+    ]!
     let chosen: { px: number; py: number; box: Box; lines: string[]; size: number; step: number } | null = null
     for (const t of ts) {
       const px = bez(t, leftX + leftW, midX, midX, rightX)
