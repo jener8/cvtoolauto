@@ -37,7 +37,13 @@ import {
   isUserProtectedConvergenceTarget,
   proposeMilestoneDisplayLabels,
   resolveCareerEvolutionConfig,
+  resolveAlignmentDetailReview,
   serializeCareerEvolutionAlignmentText,
+  withAlignmentDetails,
+  withCarriedAlignmentDetails,
+  withCarriedUserExtras,
+  CAREER_EVOLUTION_DATA_POINT_MAX,
+  type CareerEvolutionDataPoint,
   serializeCareerEvolutionText,
   suggestCentralOutcomeLabel,
   type CareerEvolutionCapability,
@@ -58,6 +64,7 @@ import {
   FormatterToggleRow,
 } from "@/components/formatter-popover-shell"
 import { toast } from "@/components/ui/use-toast"
+import { AlignmentDetailCards } from "@/components/career-evolution-alignment-details"
 import {
   alignmentNeedsMessage,
   generateAlignmentPairsForCv,
@@ -522,6 +529,40 @@ export function CareerEvolutionPanel({
     }
   }
 
+  /** Supporting details are stored on the pair and as “+ detail” lines in the ALIGNMENT text. */
+  const handleAlignmentDetailsChange = (alignmentId: string, details: string[]) => {
+    const base: CareerEvolutionConfig = {
+      ...config,
+      alignmentSourceText: alignmentEditorText,
+      alignments: alignmentParseResult.alignments,
+    }
+    const next = withAlignmentDetails(base, alignmentId, details)
+    alignmentDirtyRef.current = false
+    setAlignmentEditorText(next.alignmentSourceText || "")
+    persist({ ...next, alignmentUserCleared: undefined, userEditedAt: Date.now() })
+  }
+
+  const handleResolveDetailReview = (reviewId: string, action: { carryTo: string } | "discard") => {
+    const base: CareerEvolutionConfig = {
+      ...config,
+      alignmentSourceText: alignmentEditorText,
+      alignments: alignmentParseResult.errors.length === 0 ? alignmentParseResult.alignments : config.alignments,
+    }
+    const { config: next, skipped } = resolveAlignmentDetailReview(base, reviewId, action)
+    alignmentDirtyRef.current = false
+    setAlignmentEditorText(next.alignmentSourceText || "")
+    persist(next)
+    if (skipped.length > 0) {
+      toast({
+        title: language === "de" ? "Nicht alles übernommen" : "Not everything was carried over",
+        description:
+          language === "de"
+            ? `Diese Karte hat schon 2 Zusatzangaben. Nicht übernommen: ${skipped.join(", ")}`
+            : `That card already has 2 details. Not carried over: ${skipped.join(", ")}`,
+      })
+    }
+  }
+
   const handleAlignmentEditorBlur = () => {
     alignmentDirtyRef.current = false
   }
@@ -721,6 +762,29 @@ export function CareerEvolutionPanel({
     ])
   }
 
+  /** Optional Skills Convergence data points — user-entered, shown as their own boxes. */
+  const dataPoints: CareerEvolutionDataPoint[] = config.convergenceDataPoints || []
+  const persistDataPoints = (next: CareerEvolutionDataPoint[]) => {
+    persist({
+      ...config,
+      convergenceDataPoints: next.length ? next.slice(0, CAREER_EVOLUTION_DATA_POINT_MAX) : undefined,
+      sourceText: editorText || config.sourceText,
+      alignmentSourceText: alignmentEditorText || config.alignmentSourceText,
+      origin: config.origin === "ai" ? "mixed" : config.origin || "user",
+      userEditedAt: Date.now(),
+    })
+  }
+  const [focusDataPointId, setFocusDataPointId] = useState<string | null>(null)
+  const addDataPoint = () => {
+    if (dataPoints.length >= CAREER_EVOLUTION_DATA_POINT_MAX) return
+    const id = newCareerEvolutionId("dp")
+    setFocusDataPointId(id)
+    persistDataPoints([...dataPoints, { id, label: "" }])
+  }
+  const updateDataPoint = (id: string, label: string) =>
+    persistDataPoints(dataPoints.map((p) => (p.id === id ? { ...p, label } : p)))
+  const removeDataPoint = (id: string) => persistDataPoints(dataPoints.filter((p) => p.id !== id))
+
   const runSuggestCapabilities = () => {
     setStatus(null)
     setGenerating(true)
@@ -851,12 +915,18 @@ export function CareerEvolutionPanel({
         })
         return
       }
+      // Keep supporting details: same evidence → carried; replaced evidence → user review.
+      const carried = withCarriedAlignmentDetails(
+        { ...config, alignmentSourceText: alignmentEditorText || config.alignmentSourceText },
+        { ...config, alignments: result.alignments, alignmentSourceText: result.text },
+      )
       // Preserve TRACK graph text / milestones / Skills Convergence — only attach ALIGNMENT
       persist({
         ...config,
         layout: "alignment",
-        alignments: result.alignments,
-        alignmentSourceText: result.text,
+        alignments: carried.alignments,
+        alignmentSourceText: carried.alignmentSourceText,
+        alignmentDetailReview: carried.alignmentDetailReview,
         alignmentAuto: {
           vacancyKey,
           status: "done",
@@ -876,7 +946,7 @@ export function CareerEvolutionPanel({
         omitReason: undefined,
       })
       alignmentDirtyRef.current = false
-      setAlignmentEditorText(result.text)
+      setAlignmentEditorText(carried.alignmentSourceText || result.text)
       const n = result.alignments.length
       const message =
         language === "de"
@@ -1034,10 +1104,18 @@ export function CareerEvolutionPanel({
       config,
       targetRole || contactInfo.targetRole || suggestionConfig.generatedForRole || "",
     )
+    // Keep the user's supporting details and convergence data points across regeneration.
+    const extras = withCarriedUserExtras(
+      { ...config, alignmentSourceText: alignmentEditorText || config.alignmentSourceText },
+      { ...suggestionConfig, alignmentSourceText: alignmentText || suggestionConfig.alignmentSourceText },
+    )
     const next: CareerEvolutionConfig = {
       ...suggestionConfig,
       sourceText: text,
-      alignmentSourceText: alignmentText || suggestionConfig.alignmentSourceText,
+      alignments: extras.alignments,
+      alignmentSourceText: extras.alignmentSourceText,
+      alignmentDetailReview: extras.alignmentDetailReview,
+      convergenceDataPoints: extras.convergenceDataPoints,
       capabilities: keepCapabilities ? config.capabilities : suggestionConfig.capabilities,
       convergenceTarget: keepTarget
         ? config.convergenceTarget
@@ -1055,7 +1133,7 @@ export function CareerEvolutionPanel({
     editorDirtyRef.current = false
     alignmentDirtyRef.current = false
     setEditorText(text)
-    if (alignmentText) setAlignmentEditorText(alignmentText)
+    if (next.alignmentSourceText) setAlignmentEditorText(next.alignmentSourceText)
     persist(next)
     return next
   }
@@ -1335,6 +1413,18 @@ export function CareerEvolutionPanel({
               ))}
             </ul>
           ) : null}
+          <AlignmentDetailCards
+            pairs={
+              alignmentParseResult.errors.length === 0
+                ? alignmentParseResult.alignments
+                : config.alignments || []
+            }
+            review={config.alignmentDetailReview || []}
+            language={language}
+            locked={alignmentParseResult.errors.length > 0}
+            onChangeDetails={handleAlignmentDetailsChange}
+            onResolveReview={handleResolveDetailReview}
+          />
           {!hasCareerEvolutionAlignmentContent({
             ...config,
             alignmentSourceText: alignmentEditorText,
@@ -1667,6 +1757,57 @@ export function CareerEvolutionPanel({
                 <Sparkles className="h-3.5 w-3.5" aria-hidden />
               )}
               {language === "de" ? "Fähigkeiten vorschlagen" : "Suggest capabilities"}
+            </button>
+          </div>
+          <div className="formatter-career-evolution__data-points" data-ce-data-points-editor>
+            <p className="formatter-career-evolution__detail-heading">
+              {language === "de" ? "Weitere Belege (optional)" : "Further evidence (optional)"}
+            </p>
+            <p className="formatter-popover-hint">
+              {language === "de"
+                ? "Bis zu 3 eigene Kästen, die ebenfalls in die Zielrolle münden: eine Kennzahl, ein Zertifikat oder ein Projekt. Nur belegte Fakten aus Ihrem Career Profile oder Ihren eigenen Angaben."
+                : "Up to 3 extra boxes that also flow into the target role: a metric, a certification or a project. Only verified facts from your Career Profile or your own input."}
+            </p>
+            {dataPoints.length > 0 ? (
+              <ul className="formatter-career-evolution__capabilities" aria-label={language === "de" ? "Weitere Belege" : "Further evidence"}>
+                {dataPoints.map((point, index) => (
+                  <li key={point.id} className="formatter-career-evolution__capability">
+                    <FormatterDarkInput
+                      value={point.label}
+                      autoFocus={focusDataPointId === point.id}
+                      onChange={(e) => updateDataPoint(point.id, e.target.value)}
+                      onBlur={() => {
+                        if (focusDataPointId === point.id) setFocusDataPointId(null)
+                        if (!point.label.trim()) removeDataPoint(point.id)
+                      }}
+                      maxLength={70}
+                      aria-label={`${language === "de" ? "Beleg" : "Data point"} ${index + 1}`}
+                      placeholder={language === "de" ? "z. B. BITV-Zertifizierung" : "e.g. Accessibility certification"}
+                      data-ce-data-point-input
+                    />
+                    <button
+                      type="button"
+                      className="formatter-popover-btn formatter-popover-btn--ghost formatter-career-evolution__icon-btn"
+                      aria-label={`${language === "de" ? "Entfernen" : "Remove"}: ${point.label || (language === "de" ? "Beleg" : "data point")}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => removeDataPoint(point.id)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <button
+              type="button"
+              className="formatter-popover-btn formatter-popover-btn--full"
+              onClick={addDataPoint}
+              disabled={dataPoints.length >= CAREER_EVOLUTION_DATA_POINT_MAX}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+              {dataPoints.length >= CAREER_EVOLUTION_DATA_POINT_MAX
+                ? language === "de" ? "Maximal 3 Belege" : "Maximum of 3"
+                : language === "de" ? "Beleg hinzufügen" : "Add data point"}
             </button>
           </div>
           {capabilitySuggestions ? (
