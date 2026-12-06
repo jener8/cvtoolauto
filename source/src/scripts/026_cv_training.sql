@@ -59,4 +59,9 @@ CREATE POLICY "cv_training_delete_authenticated"
   ON public.cv_training_entries FOR DELETE TO authenticated
   USING (auth.uid() = user_id);
 
+-- Expose the table to the API for signed-in (authenticated) clients only.
+-- Needed on projects where new tables are not exposed to the Data API automatically.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.cv_training_entries TO authenticated;
+REVOKE ALL ON public.cv_training_entries FROM anon;
+
 NOTIFY pgrst, 'reload schema';
