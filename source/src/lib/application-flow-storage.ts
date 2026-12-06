@@ -17,6 +17,8 @@ export type ApplicationFlowDraft = {
   outputLanguage: "en" | "de"
   /** Step 1: null = source picker not chosen yet */
   cvSource?: CvSource | LegacyCvSource
+  /** Optional instructions for this application only — fed to the CV writer with your training. */
+  applicationInstructions?: string
 }
 
 export type ApplicationFlowPersistedDraft = {

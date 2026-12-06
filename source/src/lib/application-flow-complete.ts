@@ -13,6 +13,8 @@ export type ApplicationFlowCompletePayload = {
   approvedEvidence?: EvidenceAssessmentRow[]
   /** Employer-problem summary from evidence assessment (optional). */
   employerProblemSummary?: string
+  /** "How your training was applied" for the generated CV (Train my CV Writer). */
+  trainingReport?: import("@/lib/cv-training/types").TrainingAppliedReport
 }
 
 export function deriveApplicationName(draft: {

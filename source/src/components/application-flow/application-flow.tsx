@@ -2,7 +2,11 @@
 
 import { Component, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { assessEvidenceForRole } from "@/app/actions/assess-evidence"
-import { generateTailoredCv, getTailoredCvAiStatus } from "@/app/actions/generate-tailored-cv"
+import {
+  generateTailoredCv,
+  getTailoredCvAiStatus,
+  type GenerateTailoredCvResult,
+} from "@/app/actions/generate-tailored-cv"
 import { recoverCvFromAiResponse } from "@/lib/ai-cv-response"
 import type { CvParseDiagnostics } from "@/lib/ai-cv-response"
 import { EvidenceReviewPanel } from "@/components/application-flow/evidence-review-panel"
@@ -296,6 +300,7 @@ function ApplicationFlowInner({
   const [evidencePlan, setEvidencePlan] = useState<EvidenceAssessmentPlan | null>(null)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const completingRef = useRef(false)
+  const trainingReportRef = useRef<GenerateTailoredCvResult["trainingReport"]>(undefined)
 
   const isProcessing =
     generationState === "assessing" ||
@@ -409,6 +414,7 @@ function ApplicationFlowInner({
       wizardSessionId: flowSessionKey,
       approvedEvidence: approved.length ? approved : undefined,
       employerProblemSummary: evidencePlan?.employerProblemSummary,
+      trainingReport: resumeContent ? trainingReportRef.current : undefined,
     }
   }
 
@@ -466,7 +472,9 @@ function ApplicationFlowInner({
         strategicProfile,
         approvedEvidence: options?.approvedEvidence,
         evidenceTableLayout: options?.evidenceTableLayout,
+        applicationInstructions: draft.applicationInstructions,
       })
+      trainingReportRef.current = result.trainingReport
 
       if (result.success && result.cvText) {
         const finalized = finalizeTailoredCv({
@@ -967,6 +975,22 @@ function ApplicationFlowInner({
                         }
                         className="min-h-[260px] max-w-full min-w-0 [field-sizing:fixed] text-sm bg-muted/20"
                       />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="applicationInstructions">
+                        Instructions for this application (optional)
+                      </Label>
+                      <Textarea
+                        id="applicationInstructions"
+                        placeholder="e.g. Lead with my accessibility programme work; keep it to one page of experience."
+                        value={draft.applicationInstructions ?? ""}
+                        onChange={(e) => patchDraft({ applicationInstructions: e.target.value })}
+                        className="min-h-[80px] max-w-full min-w-0 [field-sizing:fixed] text-sm"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Used together with your Train my CV Writer training for this CV only.
+                      </p>
                     </div>
                   </div>
                 )}

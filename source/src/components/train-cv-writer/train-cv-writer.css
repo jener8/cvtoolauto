@@ -1,0 +1,609 @@
+/* Train my CV Writer — follows Career Profile visual language. */
+
+.tcw-page {
+  min-height: 100%;
+  background: #f5f0eb;
+  padding: 1.25rem 1.25rem 2.5rem;
+  color: #2a2438;
+}
+
+@media (min-width: 1024px) {
+  .tcw-page {
+    padding: 1.5rem 2rem 3rem;
+  }
+}
+
+.tcw-page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 64rem;
+  margin-bottom: 1.25rem;
+}
+
+.tcw-page__title {
+  margin: 0 0 0.4rem;
+  font-size: clamp(1.5rem, 2vw, 1.85rem);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.tcw-page__subtitle {
+  margin: 0;
+  max-width: 44rem;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: #6b6578;
+}
+
+.tcw-page__header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tcw-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  max-width: 64rem;
+  margin-bottom: 1rem;
+  padding: 0.3rem;
+  border: 1px solid #e7dfd7;
+  border-radius: 999px;
+  background: #fff;
+  width: fit-content;
+}
+
+.tcw-tab {
+  min-height: 2.25rem;
+  padding: 0 0.95rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 0.875rem;
+  font-weight: 560;
+  color: #6b6578;
+  cursor: pointer;
+}
+
+.tcw-tab:hover {
+  color: #2a2438;
+}
+
+.tcw-tab[aria-selected="true"] {
+  background: #0f7b6c;
+  color: #fff;
+}
+
+.tcw-tab:focus-visible,
+.tcw-btn:focus-visible,
+.tcw-input:focus-visible,
+.tcw-textarea:focus-visible,
+.tcw-select:focus-visible {
+  outline: 2px solid #0f7b6c;
+  outline-offset: 2px;
+}
+
+.tcw-stack {
+  display: grid;
+  gap: 1rem;
+  max-width: 64rem;
+}
+
+.tcw-grid {
+  display: grid;
+  gap: 1rem;
+  max-width: 64rem;
+}
+
+@media (min-width: 900px) {
+  .tcw-grid--2 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.tcw-card {
+  padding: 1.1rem 1.2rem;
+  border: 1px solid #e7dfd7;
+  border-radius: 1rem;
+  background: #fff;
+}
+
+.tcw-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.tcw-card__title {
+  margin: 0 0 0.25rem;
+  font-size: 1.0625rem;
+  font-weight: 640;
+}
+
+.tcw-card__copy {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #6b6578;
+}
+
+.tcw-meta {
+  font-size: 0.8125rem;
+  color: #6b6578;
+}
+
+.tcw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border-radius: 999px;
+  border: 1px solid #d9d0c6;
+  background: #fff;
+  font-size: 0.875rem;
+  font-weight: 560;
+  color: #2a2438;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tcw-btn:hover {
+  background: #f8f4ef;
+}
+
+.tcw-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.tcw-btn--primary {
+  border-color: #0f7b6c;
+  background: #0f7b6c;
+  color: #fff;
+}
+
+.tcw-btn--primary:hover {
+  background: #0c6559;
+}
+
+.tcw-btn--small {
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.tcw-btn--danger {
+  color: #a3342b;
+}
+
+.tcw-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.tcw-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tcw-row--end {
+  justify-content: flex-end;
+}
+
+.tcw-fields {
+  display: grid;
+  gap: 0.85rem;
+}
+
+@media (min-width: 720px) {
+  .tcw-fields--2 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.tcw-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.tcw-field--full {
+  grid-column: 1 / -1;
+}
+
+.tcw-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #2a2438;
+}
+
+.tcw-hint {
+  font-size: 0.75rem;
+  color: #6b6578;
+}
+
+.tcw-input,
+.tcw-select,
+.tcw-textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #ddd3c9;
+  border-radius: 0.65rem;
+  background: #fffdfb;
+  font-size: 0.875rem;
+  color: #2a2438;
+}
+
+.tcw-input,
+.tcw-select {
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+}
+
+.tcw-textarea {
+  min-height: 6rem;
+  padding: 0.6rem 0.75rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.tcw-textarea--core {
+  min-height: 22rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+}
+
+.tcw-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tcw-item {
+  padding: 0.8rem 0.9rem;
+  border: 1px solid #ece4dc;
+  border-radius: 0.8rem;
+  background: #fffdfb;
+}
+
+.tcw-item[data-status="inactive"] {
+  opacity: 0.62;
+}
+
+.tcw-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+}
+
+.tcw-item__title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 620;
+}
+
+.tcw-item__content {
+  margin: 0.35rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: #3b3548;
+}
+
+.tcw-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.tcw-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+
+.tcw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: #f1ebe4;
+  font-size: 0.75rem;
+  font-weight: 560;
+  color: #4b4458;
+}
+
+.tcw-chip--fact {
+  background: #e3f2ef;
+  color: #0c6559;
+}
+
+.tcw-chip--rule {
+  background: #ece9f7;
+  color: #4a3f8a;
+}
+
+.tcw-chip--interpretation {
+  background: #fbefdc;
+  color: #8a5a1c;
+}
+
+.tcw-chip--warn {
+  background: #fbe5e2;
+  color: #a3342b;
+}
+
+.tcw-chip--status-proposed {
+  background: #fbefdc;
+  color: #8a5a1c;
+}
+
+.tcw-chip--status-inactive {
+  background: #eeeeee;
+  color: #5c5c5c;
+}
+
+.tcw-chip-toggle {
+  border: 1px solid #ddd3c9;
+  background: #fff;
+  cursor: pointer;
+}
+
+.tcw-chip-toggle[aria-pressed="true"] {
+  border-color: #0f7b6c;
+  background: #e3f2ef;
+  color: #0c6559;
+}
+
+.tcw-empty {
+  padding: 1.1rem;
+  border: 1px dashed #ddd3c9;
+  border-radius: 0.8rem;
+  font-size: 0.875rem;
+  color: #6b6578;
+  text-align: center;
+}
+
+.tcw-banner {
+  max-width: 64rem;
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.9rem;
+  border: 1px solid #f0d6a8;
+  background: #fff7e8;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #6e4b14;
+}
+
+.tcw-banner--error {
+  border-color: #f1c3bd;
+  background: #fdf0ee;
+  color: #8a2c24;
+}
+
+.tcw-banner code {
+  font-size: 0.8125rem;
+}
+
+.tcw-toast {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 60;
+  max-width: 22rem;
+  padding: 0.7rem 1rem;
+  border-radius: 0.8rem;
+  background: #2a2438;
+  color: #fff;
+  font-size: 0.875rem;
+  box-shadow: 0 8px 24px rgba(42, 36, 56, 0.2);
+}
+
+.tcw-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  max-width: 64rem;
+  margin-bottom: 1rem;
+}
+
+.tcw-stat {
+  padding: 0.8rem 0.95rem;
+  border: 1px solid #e7dfd7;
+  border-radius: 0.9rem;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tcw-stat:hover {
+  border-color: #cfc3b7;
+}
+
+.tcw-stat__value {
+  display: block;
+  font-size: 1.35rem;
+  font-weight: 650;
+}
+
+.tcw-stat__label {
+  display: block;
+  font-size: 0.8125rem;
+  color: #6b6578;
+}
+
+.tcw-filters {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+@media (min-width: 760px) {
+  .tcw-filters {
+    grid-template-columns: 2fr 1fr 1fr 1fr;
+  }
+}
+
+.tcw-proposal {
+  padding: 0.9rem 1rem;
+  border: 1px solid #e7dfd7;
+  border-radius: 0.9rem;
+  background: #fff;
+}
+
+.tcw-proposal[data-decision="accepted"] {
+  border-color: #9fd3c9;
+  background: #f3fbf9;
+}
+
+.tcw-proposal[data-decision="rejected"] {
+  opacity: 0.55;
+}
+
+.tcw-proposal dl {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.6rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.tcw-proposal dt {
+  font-weight: 600;
+  color: #2a2438;
+}
+
+.tcw-proposal dd {
+  margin: 0 0 0.3rem;
+  color: #4b4458;
+  line-height: 1.45;
+}
+
+.tcw-quote {
+  padding-left: 0.6rem;
+  border-left: 3px solid #e2d7cc;
+  font-style: italic;
+}
+
+.tcw-dialog-body {
+  display: grid;
+  gap: 0.9rem;
+  max-height: min(70vh, 44rem);
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.tcw-versions {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.tcw-versions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.6rem;
+  background: #faf6f2;
+}
+
+.tcw-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+/* "How your training was applied" — editor sidebar */
+.tcw-applied {
+  margin: 0 0 0.75rem;
+  border: 1px solid #cfe7e2;
+  border-radius: 0.8rem;
+  background: #f3fbf9;
+  color: #2a2438;
+}
+
+.tcw-applied__toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  background: transparent;
+  font-size: 0.8125rem;
+  font-weight: 620;
+  color: #0c6559;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tcw-applied__toggle span {
+  flex: 1;
+}
+
+.tcw-applied__chev {
+  transition: transform 0.15s ease;
+}
+
+.tcw-applied__chev.is-open {
+  transform: rotate(180deg);
+}
+
+.tcw-applied__body {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0 0.75rem 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.tcw-applied__body p {
+  margin: 0;
+}
+
+.tcw-applied__body ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.tcw-applied__label {
+  margin: 0 0 0.15rem;
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b6578;
+}
+
+.tcw-applied__note {
+  font-size: 0.75rem;
+  color: #6b6578;
+}
+
+@media print {
+  .tcw-applied {
+    display: none !important;
+  }
+}

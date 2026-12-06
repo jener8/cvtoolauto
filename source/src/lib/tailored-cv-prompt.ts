@@ -87,6 +87,8 @@ export type TailoredCvPromptOptions = {
   /** User-approved evidence rows — guides Selected Evidence table. */
   approvedEvidence?: EvidenceAssessmentRow[] | null
   evidenceTableLayout?: EvidenceTableLayout
+  /** Personal CV-writer training block (Train my CV Writer). Empty when the user has none. */
+  trainingBlock?: string
 }
 
 /** Prompt used for tailored CV generation (shared by wizard + server action). */
@@ -101,7 +103,8 @@ export const COMBINED_PROMPT = (
     typeof strategicProfileOrOptions === "object" &&
     ("approvedEvidence" in strategicProfileOrOptions ||
       "evidenceTableLayout" in strategicProfileOrOptions ||
-      "strategicProfile" in strategicProfileOrOptions)
+      "strategicProfile" in strategicProfileOrOptions ||
+      "trainingBlock" in strategicProfileOrOptions)
   const options: TailoredCvPromptOptions = isOptionsBag
     ? (strategicProfileOrOptions as TailoredCvPromptOptions)
     : { strategicProfile: (strategicProfileOrOptions as StrategicProfile | null | undefined) ?? null }
@@ -183,7 +186,7 @@ ${cvResumeFormattingPromptBlock(outputLanguage)}
 ${outputLanguage === "de" ? COMBINED_PROMPT_STRUCTURE_DE : COMBINED_PROMPT_STRUCTURE_EN}
 ${formatStrategicProfilePromptBlock(strategicProfile, outputLanguage)}
 ${evidenceBlock}
-
+${options.trainingBlock ?? ""}
 ---
 
 JOB DESCRIPTION (tailoring context and keywords only — not a factual source):
