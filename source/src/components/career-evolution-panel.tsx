@@ -1765,8 +1765,8 @@ export function CareerEvolutionPanel({
             </p>
             <p className="formatter-popover-hint">
               {language === "de"
-                ? "Bis zu 3 eigene Kästen, die ebenfalls in die Zielrolle münden: eine Kennzahl, ein Zertifikat oder ein Projekt. Nur belegte Fakten aus Ihrem Career Profile oder Ihren eigenen Angaben."
-                : "Up to 3 extra boxes that also flow into the target role: a metric, a certification or a project. Only verified facts from your Career Profile or your own input."}
+                ? "Bis zu 3 Punkte auf den Verbindungslinien zur Zielrolle, mit kurzer Beschriftung: eine Kennzahl, ein Zertifikat oder ein Projekt. Nur belegte Fakten aus Ihrem Career Profile oder Ihren eigenen Angaben."
+                : "Up to 3 labelled markers on the lines into the target role: a metric, a certification or a project. Only verified facts from your Career Profile or your own input."}
             </p>
             {dataPoints.length > 0 ? (
               <ul className="formatter-career-evolution__capabilities" aria-label={language === "de" ? "Weitere Belege" : "Further evidence"}>

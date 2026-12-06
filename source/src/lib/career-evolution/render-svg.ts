@@ -1667,8 +1667,10 @@ function renderSkillsConvergence(ctx: RenderCtx): string {
   const dens = ctx.dens
   const streams = caps.slice(0, 6)
   // Standard needs wider pills + more padding so bold labels stay inside the stroke.
-  const leftW = dens.density === "standard" ? 198 : 168
-  const rightW = dens.density === "standard" ? 205 : 172
+  // Data points sit on the connectors, so give the middle band more room when present.
+  const hasDataPoints = (ctx.config.convergenceDataPoints || []).some((p) => safeText(p?.label))
+  const leftW = (dens.density === "standard" ? 198 : 168) - (hasDataPoints ? 16 : 0)
+  const rightW = (dens.density === "standard" ? 205 : 172) - (hasDataPoints ? 16 : 0)
   const padX = dens.density === "standard" ? 12 : 8
   // Tighter padding when stacking 5–6 boxes so print height stays within budget.
   const padY =
@@ -1716,19 +1718,13 @@ function renderSkillsConvergence(ctx: RenderCtx): string {
     }
   })
 
-  // Optional data points (metrics, certifications, projects): own boxes, styled apart.
-  const pointPadY = dens.density === "standard" ? 4 : 3
-  const pointFontBase = Math.max(7, dens.convFont - 0.5)
-  const pointPlans = (ctx.config.convergenceDataPoints || [])
+  // Optional data points (metrics, certifications, projects): round markers placed on
+  // the connectors between the roles and the target, labelled beside the marker.
+  const pointFontBase = dens.density === "standard" ? 7.5 : 7
+  const pointRaw = (ctx.config.convergenceDataPoints || [])
     .map((p) => ({ ...p, label: safeText(p?.label) }))
     .filter((p) => p.label)
     .slice(0, CAREER_EVOLUTION_DATA_POINT_MAX)
-    .map((point) => {
-      const fit = fitConvergenceLabel(point.label, leftInner, pointFontBase, 6.5, 2, { bold: false })
-      const lineStep = fit.fontSize * 1.22
-      const rowH = pointPadY * 2 + fit.lines.length * lineStep + 2
-      return { point, ...fit, lineStep, rowH }
-    })
 
   const targetSource = convergenceTargetLabel(ctx.config)
   const targetFit = fitConvergenceLabel(
@@ -1750,16 +1746,16 @@ function renderSkillsConvergence(ctx: RenderCtx): string {
     ys.push(cursor)
     cursor += plan.rowH + gap
   }
-  // A little extra space separates the role boxes from the data-point boxes.
-  const pointYs: number[] = []
-  if (pointPlans.length) cursor += dens.density === "standard" ? 4 : 3
-  for (const plan of pointPlans) {
-    pointYs.push(cursor)
-    cursor += plan.rowH + gap
-  }
   const totalH = cursor - startY - gap
   const targetY = startY + Math.max(0, totalH / 2 - targetH / 2)
   const parts: string[] = []
+  /** Drawn after the target so markers and labels sit on top of the connectors. */
+  const pointMarkup: string[] = []
+  const arrowLen = dens.density === "standard" ? 5 : 4.5
+  const arrowId = `ce-arrow-${String(ctx.accent).replace(/[^a-z0-9]/gi, "") || "accent"}`
+  parts.push(
+    `<defs><marker id="${arrowId}" viewBox="0 0 10 10" refX="0" refY="5" markerUnits="userSpaceOnUse" markerWidth="${arrowLen}" markerHeight="${arrowLen}" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="${escapeHtmlText(ctx.accent)}" fill-opacity="0.85"/></marker></defs>`,
+  )
 
   capPlans.forEach((plan, i) => {
     const y = ys[i]!
@@ -1781,28 +1777,83 @@ function renderSkillsConvergence(ctx: RenderCtx): string {
       `<g data-ce-capability="${escapeHtmlText(plan.cap.id)}"><title>${escapeHtmlText(tip)}</title><rect x="${leftX}" y="${y}" width="${leftW}" height="${plan.rowH}" rx="${dens.rx}" fill="${accentRgba(ctx.accent, 0.14)}" stroke="${escapeHtmlText(ctx.accent)}" stroke-opacity="0.35" stroke-width="0.75"/>${lineTexts}</g>`,
     )
     parts.push(
-      `<path d="M ${leftX + leftW} ${cy} C ${midX} ${cy}, ${midX} ${targetY + targetH / 2}, ${rightX} ${targetY + targetH / 2}" fill="none" stroke="${escapeHtmlText(ctx.accent)}" stroke-width="${dens.density === "standard" ? 1.5 : 1.25}" stroke-opacity="0.7"/>`,
+      `<path d="M ${leftX + leftW} ${cy} C ${midX} ${cy}, ${midX} ${targetY + targetH / 2}, ${rightX - arrowLen} ${targetY + targetH / 2}" fill="none" stroke="${escapeHtmlText(ctx.accent)}" stroke-width="${dens.density === "standard" ? 1.5 : 1.25}" stroke-opacity="0.7" marker-end="url(#${arrowId})"/>`,
     )
   })
 
-  pointPlans.forEach((plan, i) => {
-    const y = pointYs[i]!
-    const cy = y + plan.rowH / 2
-    let textCursor = y + pointPadY
-    const lineTexts = plan.lines
-      .map((line, lineIndex) => {
-        textCursor += lineIndex === 0 ? plan.fontSize : plan.lineStep
-        return `<text x="${leftX + padX}" y="${textCursor.toFixed(1)}" font-size="${plan.fontSize}" font-weight="500" fill="#2a2a2a" font-family="${CE_SVG_FONT}" xml:space="preserve">${escapeHtmlText(line)}</text>`
+  // Data points: ring on a connector (early on the line, where connectors are still
+  // apart) + a label beside it — above the line for upper connectors, below for lower
+  // ones, so it stays clear of its own curve. Positions are staggered along the lines
+  // and checked so labels never overlap each other or leave the middle band.
+  const baseHeight = Math.max(startY + totalH + 12, targetY + targetH + 8)
+  const heightCap = dens.maxHeightPx + (pointRaw.length ? TARGET_EXTRA_HEIGHT_PX : 0)
+  let contentBottom = baseHeight
+  type Box = { x: number; y: number; w: number; h: number }
+  const placed: Box[] = []
+  const ringR = dens.density === "standard" ? 4.5 : 4
+  const ty = targetY + targetH / 2
+  const bez = (t: number, a: number, b: number, c: number, d: number) =>
+    (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * d
+  const overlaps = (a: Box, b: Box) =>
+    a.x < b.x + b.w + 1 && b.x < a.x + a.w + 1 && a.y < b.y + b.h + 1 && b.y < a.y + a.h + 1
+  const maxX = rightX - 4
+  // Regular-weight Inter at small sizes: ~0.6em per glyph (conservative, also for print).
+  const textWidth = (line: string, size: number) => line.length * size * 0.6
+  pointRaw.forEach((point, i) => {
+    // Spread markers over the connectors (e.g. 3 points on 4 roles → roles 1, 3, 4).
+    const capIndex = Math.min(
+      capPlans.length - 1,
+      Math.max(0, Math.round(((i + 0.5) * capPlans.length) / pointRaw.length - 0.5)),
+    )
+    const cy0 = ys[capIndex]! + capPlans[capIndex]!.rowH / 2
+    const upper = cy0 <= ty
+    const ts = [[0.12, 0.22, 0.32, 0.42], [0.22, 0.32, 0.12, 0.42], [0.32, 0.12, 0.22, 0.42]][i % 3]!
+    let chosen: { px: number; py: number; box: Box; lines: string[]; size: number; step: number } | null = null
+    for (const t of ts) {
+      const px = bez(t, leftX + leftW, midX, midX, rightX)
+      const py = bez(t, cy0, cy0, ty, ty)
+      const textX = px + ringR + 3
+      const fit = fitConvergenceLabel(point.label, maxX - textX, pointFontBase, 6.5, 2, { bold: false })
+      const step = fit.fontSize * 1.2
+      const w = Math.max(...fit.lines.map((l) => textWidth(l, fit.fontSize)))
+      const h = fit.lines.length * step
+      if (textX + w > maxX + 0.5) continue
+      for (const up of upper ? [true, false] : [false, true]) {
+        const y = up ? py - ringR * 0.4 - h : py + ringR * 0.4
+        const box = { x: textX, y, w, h }
+        const ring = { x: px - ringR, y: py - ringR, w: ringR * 2, h: ringR * 2 }
+        if (y < 1 || y + h > heightCap - 2) continue
+        if (placed.some((p) => overlaps(p, box) || overlaps(p, ring))) continue
+        chosen = { px, py, box, lines: fit.lines, size: fit.fontSize, step }
+        break
+      }
+      if (chosen) break
+    }
+    if (!chosen) {
+      // Fallback: below everything placed so far, still beside its marker.
+      const px = bez(0.22, leftX + leftW, midX, midX, rightX)
+      const py = bez(0.22, cy0, cy0, ty, ty)
+      const textX = px + ringR + 3
+      const fit = fitConvergenceLabel(point.label, maxX - textX, pointFontBase, 6.5, 3, { bold: false })
+      const step = fit.fontSize * 1.2
+      const w = Math.max(...fit.lines.map((l) => textWidth(l, fit.fontSize)))
+      const y = Math.max(py + ringR * 0.4, ...placed.map((p) => p.y + p.h + 2))
+      chosen = { px, py, box: { x: textX, y, w, h: fit.lines.length * step }, lines: fit.lines, size: fit.fontSize, step }
+    }
+    const c = chosen
+    placed.push(c.box, { x: c.px - ringR, y: c.py - ringR, w: ringR * 2, h: ringR * 2 })
+    contentBottom = Math.max(contentBottom, c.box.y + c.box.h + 4)
+    const lineTexts = c.lines
+      .map((line, li) => {
+        const yLine = c.box.y + c.size * 0.92 + li * c.step
+        return `<text data-ce-data-point-label="1" x="${c.box.x.toFixed(1)}" y="${yLine.toFixed(1)}" font-size="${c.size}" font-weight="500" fill="#2a2a2a" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" paint-order="stroke" font-family="${CE_SVG_FONT}" xml:space="preserve">${escapeHtmlText(line)}</text>`
       })
       .join("")
-    parts.push(
-      `<g data-ce-data-point="${escapeHtmlText(plan.point.id)}"><title>${escapeHtmlText(plan.point.label)}</title><rect x="${leftX + 0.5}" y="${y}" width="${leftW - 1}" height="${plan.rowH}" rx="${dens.rx}" fill="${accentRgba(ctx.accent, 0.04)}" stroke="${escapeHtmlText(ctx.accent)}" stroke-opacity="0.8" stroke-width="0.85" stroke-dasharray="3 2"/>${lineTexts}</g>`,
-    )
-    parts.push(
-      `<path d="M ${leftX + leftW} ${cy} C ${midX} ${cy}, ${midX} ${targetY + targetH / 2}, ${rightX} ${targetY + targetH / 2}" fill="none" stroke="${escapeHtmlText(ctx.accent)}" stroke-width="1" stroke-opacity="0.65" stroke-dasharray="3 2"/>`,
+    pointMarkup.push(
+      `<g data-ce-data-point="${escapeHtmlText(point.id)}"><title>${escapeHtmlText(point.label)}</title><circle cx="${c.px.toFixed(1)}" cy="${c.py.toFixed(1)}" r="${ringR}" fill="#ffffff" stroke="${escapeHtmlText(ctx.accent)}" stroke-width="1.3"/><circle cx="${c.px.toFixed(1)}" cy="${c.py.toFixed(1)}" r="${(ringR * 0.42).toFixed(2)}" fill="${escapeHtmlText(ctx.accent)}"/>${lineTexts}</g>`,
     )
   })
-  if (pointPlans.length) parts.unshift(`<g data-ce-extra-height="1"></g>`)
+  if (pointRaw.length && contentBottom > dens.maxHeightPx) parts.unshift(`<g data-ce-extra-height="1"></g>`)
 
   {
     const textX = rightX + rightW / 2
@@ -1819,10 +1870,8 @@ function renderSkillsConvergence(ctx: RenderCtx): string {
     )
   }
 
-  const height = Math.min(
-    Math.max(startY + totalH + 12, targetY + targetH + 8),
-    pointPlans.length ? dens.maxHeightPx + TARGET_EXTRA_HEIGHT_PX : dens.maxHeightPx,
-  )
+  parts.push(...pointMarkup)
+  const height = Math.min(Math.max(baseHeight, contentBottom), heightCap)
   return wrapSvg(
     ctx.width,
     height,
