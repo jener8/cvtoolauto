@@ -1,4 +1,4 @@
-import { detectResumeBodyLanguage } from "@/lib/resume-language"
+import { detectResumeBodyLanguage, hasOtherLanguageContent } from "@/lib/resume-language"
 
 export type ResumeLanguage = "en" | "de"
 
@@ -78,7 +78,11 @@ export function hasMatchingLanguageSnapshot(
   expectedLanguage: ResumeLanguage,
 ): boolean {
   if (!hasUsableSnapshot(snapshot)) return false
-  return detectResumeBodyLanguage(snapshot!.resumeText, expectedLanguage) === expectedLanguage
+  if (detectResumeBodyLanguage(snapshot!.resumeText, expectedLanguage) !== expectedLanguage) {
+    return false
+  }
+  // A mostly-German snapshot that still has English bullets is not a finished translation.
+  return !hasOtherLanguageContent(snapshot!.resumeText, expectedLanguage)
 }
 
 /** True when the live resume differs from the last cached snapshot for that language. */
