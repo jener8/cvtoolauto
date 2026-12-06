@@ -49,6 +49,20 @@ function titleFromSentence(line: string): string {
     .trim()
 }
 
+/**
+ * Vacancy headlines are sometimes followed by more text on the same line
+ * ("… (w/d/m) für UX-Design. Sie leiten ein kleines Team …"). Keep only the title:
+ * cut at the first sentence end after the gender marker.
+ */
+function cutAfterTitleSentence(line: string): string {
+  const marker = line.match(GENDER_MARKER)
+  if (!marker || marker.index == null) return line
+  const after = line.slice(marker.index + marker[0].length)
+  const end = after.search(/[.!?]\s+(?=[A-ZÄÖÜ])/)
+  if (end < 0) return line.replace(/[.!?]\s*$/, "").trim()
+  return (line.slice(0, marker.index + marker[0].length) + after.slice(0, end)).trim()
+}
+
 function scoreTitleLine(line: string): number {
   if (line.length < 4 || line.length > 160) return -1
   if (NON_TITLE_LINE.test(line)) return -1
@@ -76,7 +90,7 @@ export function extractAdvertisedJobTitle(vacancy: CareerEvolutionVacancy): stri
       .slice(0, 30)
     let best: { line: string; score: number; index: number } | null = null
     lines.forEach((raw, index) => {
-      const line = GENDER_MARKER.test(raw) ? titleFromSentence(raw) : raw
+      const line = GENDER_MARKER.test(raw) ? cutAfterTitleSentence(titleFromSentence(raw)) : raw
       // Earlier lines are more likely the headline.
       const score = scoreTitleLine(line) - index * 0.15
       if (score >= 3 && (!best || score > best.score)) best = { line, score, index }

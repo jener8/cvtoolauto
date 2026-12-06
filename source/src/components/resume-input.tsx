@@ -37,7 +37,7 @@ import {
   type TrustPopoverId,
 } from "@/components/resume-formatter-sidebar";
 import { translateTextWithRateLimit, clearTranslationRateLimit } from "@/lib/utils";
-import { detectResumeBodyLanguage } from "@/lib/resume-language";
+import { detectResumeBodyLanguage, hasOtherLanguageContent } from "@/lib/resume-language";
 import {
   hasMatchingLanguageSnapshot,
   loadResumeLanguageCache,
@@ -551,9 +551,14 @@ export default function ResumeInput({
     );
     const opposite: ResumeLanguage = bodyLanguage === "de" ? "en" : "de";
     const existingOpposite = languageCacheRef.current[opposite];
-    const keepOpposite = hasMatchingLanguageSnapshot(existingOpposite, opposite)
-      ? existingOpposite
-      : undefined;
+    // The cached translation belongs to the previous text — keep it only when
+    // the incoming text is the same one it was translated from.
+    const sourceUnchanged =
+      languageCacheRef.current[bodyLanguage]?.resumeText === external;
+    const keepOpposite =
+      sourceUnchanged && hasMatchingLanguageSnapshot(existingOpposite, opposite)
+        ? existingOpposite
+        : undefined;
 
     persistLanguageCache({
       ...languageCacheRef.current,
@@ -591,9 +596,12 @@ export default function ResumeInput({
 
     const opposite: ResumeLanguage = bodyLanguage === "de" ? "en" : "de";
     const existingOpposite = languageCacheRef.current[opposite];
-    const keepOpposite = hasMatchingLanguageSnapshot(existingOpposite, opposite)
-      ? existingOpposite
-      : undefined;
+    const sourceUnchanged =
+      languageCacheRef.current[bodyLanguage]?.resumeText === resumeText;
+    const keepOpposite =
+      sourceUnchanged && hasMatchingLanguageSnapshot(existingOpposite, opposite)
+        ? existingOpposite
+        : undefined;
 
     persistLanguageCache({
       ...languageCacheRef.current,
@@ -681,7 +689,11 @@ export default function ResumeInput({
 
       // Trust the CV body over the switcher label — they can disagree after import/edit.
       const sourceLanguage = detectResumeBodyLanguage(resumeText, contactInfo.language);
-      if (nextLanguage === sourceLanguage) {
+      // A mostly-German CV can still contain English lines (edits, AI tailoring).
+      // Only skip translation when nothing in the other language is left.
+      const bodyIsMixed =
+        nextLanguage === sourceLanguage && hasOtherLanguageContent(resumeText, nextLanguage);
+      if (nextLanguage === sourceLanguage && !bodyIsMixed) {
         // Body already in the requested language — just correct the switcher / cache slot.
         writeCurrentLanguageSnapshot(sourceLanguage, resumeText, {
           ...contactInfo,
@@ -821,13 +833,19 @@ export default function ResumeInput({
           targetRole: translatedRole,
         };
 
+        const oppositeOfNext: ResumeLanguage = nextLanguage === "de" ? "en" : "de";
         const nextCache: ResumeLanguageCache = {
           ...languageCacheRef.current,
-          [sourceLanguage]: snapshotFromCurrent({
-            resumeText,
-            professionalTitle: contactInfo.professionalTitle,
-            targetRole: contactInfo.targetRole,
-          }),
+          // Mixed body: there is no clean source-language copy, and the cached
+          // opposite copy predates the mixed edits — drop it so it re-translates.
+          [sourceLanguage]: bodyIsMixed
+            ? languageCacheRef.current[sourceLanguage]
+            : snapshotFromCurrent({
+                resumeText,
+                professionalTitle: contactInfo.professionalTitle,
+                targetRole: contactInfo.targetRole,
+              }),
+          ...(bodyIsMixed ? { [oppositeOfNext]: undefined } : {}),
           [nextLanguage]: snapshotFromCurrent({
             resumeText: translatedBody,
             professionalTitle: translatedTitle,

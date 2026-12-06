@@ -64,6 +64,38 @@ export function detectResumeBodyLanguage(
   return "en"
 }
 
+function stripLineMarkup(line: string): string {
+  return line
+    .replace(/^\s*(#{1,6}\s+|[-•*]\s+|\d+[.)]\s+)/, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+|\S+@\S+/g, "")
+    .trim()
+}
+
+/**
+ * Lines that are clearly written in the *other* language than `targetLanguage`.
+ * A whole-document score hides these — e.g. a German CV with a few English
+ * bullets added later still scores as German. Short lines (names, job titles,
+ * tool lists) are ignored because they are often language-neutral.
+ */
+export function findOtherLanguageLines(text: string, targetLanguage: "en" | "de"): string[] {
+  const result: string[] = []
+  for (const raw of text.split("\n")) {
+    const line = stripLineMarkup(raw)
+    if (line.split(/\s+/).filter(Boolean).length < 5) continue
+    const en = countMatches(line, ENGLISH_WORD_MARKERS)
+    const de = countMatches(line, GERMAN_WORD_MARKERS) + countMatches(line, GERMAN_CHAR_MARKERS)
+    const isEnglish = en >= 2 && en > de * 2
+    const isGerman = de >= 2 && de > en * 2
+    if (targetLanguage === "de" ? isEnglish : isGerman) result.push(raw)
+  }
+  return result
+}
+
+export function hasOtherLanguageContent(text: string, targetLanguage: "en" | "de"): boolean {
+  return findOtherLanguageLines(text, targetLanguage).length > 0
+}
+
 export function getResumeLanguage(version: ResumeVersion | null | undefined): ResumeLanguage {
   if (!version?.resumeText?.trim()) return "unknown"
 
